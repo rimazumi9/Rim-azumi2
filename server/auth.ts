@@ -468,7 +468,7 @@ export function buildOAuthAuthUrl(
       scope: 'public_profile,email',
       state,
     });
-    return { url: `https://www.facebook.com/v19.0/dialog/oauth?${params.toString()}` };
+    return { url: `https://www.facebook.com/v21.0/dialog/oauth?${params.toString()}` };
   }
 
   // X (Twitter) OAuth 2.0 with PKCE
@@ -622,9 +622,11 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
     }
 
     const safeMsg = JSON.stringify(message).replace(/</g, '\\u003c');
+    const safeProvider = JSON.stringify(pending?.provider || '').replace(/</g, '\\u003c');
     const safeDisplayMsg = ok ? '' : escapeCallbackHtml(message);
     const type = ok ? 'OAUTH_AUTH_SUCCESS' : 'OAUTH_AUTH_ERROR';
-    const fallbackUrl = ok ? '/?oauth=ok' : `/?oauth_error=${encodeURIComponent(message)}`;
+    const providerQuery = pending?.provider ? `&oauth_provider=${encodeURIComponent(pending.provider)}` : '';
+    const fallbackUrl = ok ? '/?oauth=ok' : `/?oauth_error=${encodeURIComponent(message)}${providerQuery}`;
     res.status(statusCode).type('html').send(`<!doctype html>
 <html dir="rtl" lang="ar">
   <head>
@@ -640,7 +642,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
     </div>
     <script>
       (function () {
-        var msg = { type: '${type}', message: ${safeMsg} };
+        var msg = { type: '${type}', message: ${safeMsg}, provider: ${safeProvider} };
         if (window.opener && !window.opener.closed) {
           try {
             window.opener.postMessage(msg, window.location.origin);
@@ -684,7 +686,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
   if (!state || !code) {
     sendResponse(
       false,
-      'Missing OAuth code or state',
+      'missing_code_or_state',
       400,
       isAndroid ? 'rimazumi://oauth-callback?error=missing_code_or_state' : undefined
     );
@@ -694,7 +696,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
   if (!pending || pending.expiresAt < Date.now()) {
     sendResponse(
       false,
-      'OAuth session expired. Please try again.',
+      'session_expired',
       400,
       isAndroid ? 'rimazumi://oauth-callback?error=session_expired' : undefined
     );
@@ -703,7 +705,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
 
   if (!isAndroid) {
     if (!nonceCookie || !timingSafeHexEqual(sha256Hex(nonceCookie), pending.nonceHash)) {
-      sendResponse(false, 'Invalid CSRF nonce.', 403);
+      sendResponse(false, 'invalid_csrf', 403);
       return;
     }
   }
@@ -713,7 +715,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
   if (!cfg.clientId || !cfg.clientSecret) {
     sendResponse(
       false,
-      'OAuth provider is not configured on the server.',
+      'provider_not_configured',
       400,
       isAndroid ? 'rimazumi://oauth-callback?error=provider_not_configured' : undefined
     );
@@ -744,7 +746,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
         logOAuthFailure('google', 'token_exchange', tokenRes.status, tokenJson);
         sendResponse(
           false,
-          'Google token exchange failed.',
+          'token_exchange_failed',
           400,
           isAndroid ? 'rimazumi://oauth-callback?error=token_exchange_failed' : undefined
         );
@@ -766,7 +768,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
         logOAuthFailure('google', 'profile_lookup', profileRes.status, profile);
         sendResponse(
           false,
-          'Google profile lookup failed.',
+          'profile_failed',
           400,
           isAndroid ? 'rimazumi://oauth-callback?error=profile_failed' : undefined
         );
@@ -787,7 +789,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
         redirect_uri: redirectUri,
         code,
       });
-      const tokenRes = await fetch(`https://graph.facebook.com/v19.0/oauth/access_token?${params.toString()}`, {
+      const tokenRes = await fetch(`https://graph.facebook.com/v21.0/oauth/access_token?${params.toString()}`, {
         headers: { Accept: 'application/json' },
         signal: AbortSignal.timeout(12000),
       });
@@ -796,7 +798,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
         logOAuthFailure('facebook', 'token_exchange', tokenRes.status, tokenJson);
         sendResponse(
           false,
-          'Facebook token exchange failed.',
+          'token_exchange_failed',
           400,
           isAndroid ? 'rimazumi://oauth-callback?error=token_exchange_failed' : undefined
         );
@@ -804,10 +806,12 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
       }
       const profileParams = new URLSearchParams({
         fields: 'id,name,email,picture.type(large)',
-        access_token: tokenJson.access_token,
       });
-      const profileRes = await fetch(`https://graph.facebook.com/v19.0/me?${profileParams.toString()}`, {
-        headers: { Accept: 'application/json' },
+      const profileRes = await fetch(`https://graph.facebook.com/v21.0/me?${profileParams.toString()}`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${tokenJson.access_token}`,
+        },
         signal: AbortSignal.timeout(12000),
       });
       const profile = await safeJson<{
@@ -821,7 +825,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
         logOAuthFailure('facebook', 'profile_lookup', profileRes.status, profile);
         sendResponse(
           false,
-          'Facebook profile lookup failed.',
+          'profile_failed',
           400,
           isAndroid ? 'rimazumi://oauth-callback?error=profile_failed' : undefined
         );
@@ -857,7 +861,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
         logOAuthFailure('x', 'token_exchange', tokenRes.status, tokenJson);
         sendResponse(
           false,
-          'X token exchange failed.',
+          'token_exchange_failed',
           400,
           isAndroid ? 'rimazumi://oauth-callback?error=token_exchange_failed' : undefined
         );
@@ -878,18 +882,21 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
         logOAuthFailure('x', 'profile_lookup', profileRes.status, profileBody);
         sendResponse(
           false,
-          'X profile lookup failed.',
+          'profile_failed',
           400,
           isAndroid ? 'rimazumi://oauth-callback?error=profile_failed' : undefined
         );
         return;
       }
+      const xAvatar = profileBody.data.profile_image_url
+        ? profileBody.data.profile_image_url.replace('_normal.', '_400x400.')
+        : '';
       user = findOrCreateOAuthUser({
         provider: 'x',
         subject: profileBody.data.id,
         email: '',
         displayName: profileBody.data.name || profileBody.data.username || 'X Player',
-        avatarUrl: profileBody.data.profile_image_url || '',
+        avatarUrl: xAvatar,
         emailVerified: false,
       });
     }
@@ -897,7 +904,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
     if (user.banned) {
       sendResponse(
         false,
-        'Account suspended.',
+        'account_suspended',
         403,
         isAndroid ? 'rimazumi://oauth-callback?error=account_suspended' : undefined
       );
@@ -922,7 +929,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
     console.error('OAuth callback error:', err);
     sendResponse(
       false,
-      'Unexpected OAuth error.',
+      'unexpected_error',
       500,
       isAndroid ? 'rimazumi://oauth-callback?error=unexpected_error' : undefined
     );

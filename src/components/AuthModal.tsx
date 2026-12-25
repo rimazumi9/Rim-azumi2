@@ -4,6 +4,7 @@ import { api, isStandaloneEmbeddedApp } from '../api';
 import { getTranslations } from '../i18n';
 import type { CurrentUser, Language, OAuthProviderStatus } from '../types';
 import { copyTextSafely, isAndroidNativeApp, openExternalUrlNatively } from '../utils/platform';
+import { formatOAuthErrorMessage, type OAuthProviderId } from '../utils/authErrors';
 import { BrandLogoMark } from './BrandMark';
 
 interface AuthModalProps {
@@ -82,7 +83,7 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
     const onMessage = async (event: MessageEvent) => {
       if (event.origin !== window.location.origin) return;
       if (popupRef.current && event.source !== popupRef.current) return;
-      const data = event.data as { type?: string; message?: string };
+      const data = event.data as { type?: string; message?: string; provider?: string };
       if (data?.type === 'OAUTH_AUTH_SUCCESS') {
         stopPolling();
         popupRef.current = null;
@@ -92,15 +93,25 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
           if (user) {
             onAuthenticated(user);
             onClose();
+          } else {
+            setError(
+              isAr
+                ? 'تم التحقق مع المزوّد لكن تعذّر حفظ الجلسة في المتصفح. تأكد من السماح بملفات تعريف الارتباط أو افتح التطبيق في نافذة مستقلة.'
+                : 'Sign-in succeeded with the provider, but the browser blocked the session cookie. Allow cookies or open the app in a separate tab.'
+            );
           }
         } catch {
-          setError(lang === 'ar' ? 'تعذّر تحميل بيانات الحساب.' : 'Failed to load account.');
+          setError(isAr ? 'تعذّر تحميل بيانات الحساب بعد تسجيل الدخول.' : 'Failed to load account after sign-in.');
         }
       } else if (data?.type === 'OAUTH_AUTH_ERROR') {
         stopPolling();
         popupRef.current = null;
         setOauthBusy(null);
-        setError(data.message || (lang === 'ar' ? 'فشل تسجيل الدخول.' : 'Authentication failed.'));
+        const prov =
+          data.provider === 'google' || data.provider === 'facebook' || data.provider === 'x'
+            ? (data.provider as OAuthProviderId)
+            : undefined;
+        setError(formatOAuthErrorMessage(data.message || '', lang, prov));
       }
     };
     const onOAuthResume = () => {
@@ -441,6 +452,8 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
                 type="button"
                 onClick={() => {
                   setMode('register');
+                  setError('');
+                  setSetupProvider(null);
                   setShowEmailForm(true);
                 }}
                 className="flex min-h-[52px] sm:min-h-[48px] w-full items-center justify-center gap-2.5 rounded-full border border-white/85 bg-white/28 px-5 text-sm font-semibold text-white backdrop-blur-xl transition-all hover:bg-white/40 active:scale-[0.985]"
@@ -453,6 +466,8 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
                 type="button"
                 onClick={() => {
                   setMode('login');
+                  setError('');
+                  setSetupProvider(null);
                   setShowEmailForm(true);
                 }}
                 className="flex min-h-[36px] w-full items-center justify-center text-xs font-semibold text-white/95 hover:underline"

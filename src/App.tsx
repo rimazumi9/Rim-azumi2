@@ -22,6 +22,7 @@ import {
   showBrowserOrNativeNotification,
 } from './utils/platform';
 import { realtimeClient } from './utils/realtime';
+import { formatOAuthErrorMessage, type OAuthProviderId } from './utils/authErrors';
 import {
   SUPPORTED_LANGUAGES,
   type CollectionItem,
@@ -267,34 +268,14 @@ export default function App() {
     }
   }, []);
 
-  const formatOAuthError = useCallback((code: string) => {
-    const isAr = lang === 'ar';
-    switch (code.trim().toLowerCase()) {
-      case 'access_denied':
-        return isAr ? 'تم إلغاء تسجيل الدخول.' : 'Sign-in was cancelled.';
-      case 'session_expired':
-        return isAr ? 'انتهت مهلة جلسة تسجيل الدخول. يرجى المحاولة مرة أخرى.' : 'Sign-in session expired. Please try again.';
-      case 'provider_not_configured':
-        return isAr ? 'مزوّد تسجيل الدخول غير مُعدّ على الخادم بعد.' : 'This sign-in provider is not configured on the server yet.';
-      case 'token_exchange_failed':
-        return isAr ? 'تعذّر التحقق من رمز المصادقة مع المزوّد. حاول مرة أخرى.' : 'Could not exchange the sign-in token with the provider. Please try again.';
-      case 'profile_failed':
-        return isAr ? 'تعذّر جلب بيانات حسابك من المزوّد.' : 'Could not retrieve your account profile from the provider.';
-      case 'account_suspended':
-        return isAr ? 'تم تعليق هذا الحساب.' : 'This account has been suspended.';
-      case 'missing_code_or_state':
-        return isAr ? 'بيانات العودة من تسجيل الدخول غير مكتملة. حاول مرة أخرى.' : 'Incomplete sign-in callback data. Please try again.';
-      case 'unexpected_error':
-        return isAr ? 'حدث خطأ غير متوقع أثناء تسجيل الدخول.' : 'An unexpected error occurred during sign-in.';
-      default:
-        return isAr ? `تعذّر إتمام تسجيل الدخول: ${code}` : `Sign-in failed: ${code}`;
-    }
-  }, [lang]);
-
   const handleOAuthHandoff = useCallback(
-    async (code: string, errorMsg: string) => {
+    async (code: string, errorMsg: string, provider?: string) => {
+      const prov =
+        provider === 'google' || provider === 'facebook' || provider === 'x'
+          ? (provider as OAuthProviderId)
+          : undefined;
       if (errorMsg) {
-        notify(formatOAuthError(errorMsg));
+        notify(formatOAuthErrorMessage(errorMsg, lang, prov));
         return;
       }
       if (!code) return;
@@ -316,7 +297,7 @@ export default function App() {
         notify((err as Error).message || (lang === 'ar' ? 'رمز تسجيل الدخول غير صالح أو منتهي.' : 'OAuth code invalid or expired.'));
       }
     },
-    [lang, notify, formatOAuthError, loadPosts, loadNotifications, loadSuggestedUsers]
+    [lang, notify, loadPosts, loadNotifications, loadSuggestedUsers]
   );
 
   useEffect(() => {
@@ -344,6 +325,7 @@ export default function App() {
     const oauthFlag = params.get('oauth');
     const oauthCode = params.get('oauth_code');
     const oauthError = params.get('oauth_error');
+    const oauthProvider = params.get('oauth_provider') || '';
     if (oauthCode || oauthError || oauthFlag === 'ok') {
       params.delete('oauth');
       params.delete('oauth_code');
@@ -364,7 +346,7 @@ export default function App() {
           })
           .catch(() => {});
       } else {
-        void handleOAuthHandoff(oauthCode || '', oauthError || '');
+        void handleOAuthHandoff(oauthCode || '', oauthError || '', oauthProvider);
       }
     }
   }, [loadGames, handleOAuthHandoff, lang, notify]);
@@ -373,7 +355,7 @@ export default function App() {
   useEffect(() => {
     const onNativeOAuth = (event: Event) => {
       const detail = (event as CustomEvent<{ code?: string; provider?: string; error?: string }>).detail || {};
-      void handleOAuthHandoff(detail.code || '', detail.error || '');
+      void handleOAuthHandoff(detail.code || '', detail.error || '', detail.provider || '');
     };
     window.addEventListener('rimazumi-oauth', onNativeOAuth);
     return () => window.removeEventListener('rimazumi-oauth', onNativeOAuth);

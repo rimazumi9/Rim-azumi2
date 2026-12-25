@@ -1,0 +1,193 @@
+name: Extract Debug Signing Fingerprints (SHA-1 & SHA-256)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "Source to inspect (public SHA-1 & SHA-256 only)"
+        type: choice
+        required: true
+        default: latest_apk
+        options:
+          - latest_apk
+          - gradle_signing_report
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  debug-fingerprints:
+    name: Print Public Debug SHA-1 & SHA-256
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      ANDROID_COMPILE_SDK: "36"
+      ANDROID_BUILD_TOOLS: "36.0.0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Extract public SHA-1 & SHA-256 from latest built Debug APK
+        if: ${{ github.event.inputs.source == 'latest_apk' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n1 || true)"
+
+          rm -rf "${RUNNER_TEMP}/apk_check"
+          mkdir -p "${RUNNER_TEMP}/apk_check"
+
+          RUN_ID="$(gh run list \
+            --workflow="android-build.yml" \
+            --status=success \
+            --limit=1 \
+            --json databaseId \
+            --jq '.[0].databaseId // empty')"
+
+          if [ -z "$RUN_ID" ]; then
+            echo "ERROR: No successful run found for android-build.yml yet. Run the workflow again with source=gradle_signing_report or run Android APK Build first." >&2
+            exit 1
+          fi
+
+          ARTIFACT_NAME="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/artifacts" \
+            --jq '[.artifacts[] | select(.expired == false and (.name | startswith("rim-azumi-apks-")))] | .[0].name // empty')"
+
+          if [ -z "$ARTIFACT_NAME" ]; then
+            echo "ERROR: Artifact rim-azumi-apks-* from run #${RUN_ID} was not found or has expired. Re-run with source=gradle_signing_report or trigger a fresh APK build." >&2
+            exit 1
+          fi
+
+          echo "Downloading artifact '${ARTIFACT_NAME}' from run #${RUN_ID}..."
+          gh run download "$RUN_ID" -n "$ARTIFACT_NAME" -D "${RUNNER_TEMP}/apk_check"
+
+          DEBUG_APK="$(find "${RUNNER_TEMP}/apk_check" -type f -name "*debug*.apk" | sort | head -n1 || true)"
+          if [ -z "$DEBUG_APK" ]; then
+            echo "ERROR: No debug APK found inside artifact '${ARTIFACT_NAME}'." >&2
+            exit 1
+          fi
+
+          APK_NAME="$(basename "$DEBUG_APK")"
+
+          format_fp() {
+            local raw="$1"
+            echo "$raw" | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//'
+          }
+
+          SHA1_FMT=""
+          SHA256_FMT=""
+
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            CERT_OUT="$("$APKSIGNER" verify --print-certs "$DEBUG_APK")"
+            RAW_SHA1="$(echo "$CERT_OUT" | sed -n 's/.*SHA-1 digest:[[:space:]]*\([0-9a-fA-F]\{40\}\).*/\1/p' | head -n1)"
+            RAW_SHA256="$(echo "$CERT_OUT" | sed -n 's/.*SHA-256 digest:[[:space:]]*\([0-9a-fA-F]\{64\}\).*/\1/p' | head -n1)"
+            [ -n "$RAW_SHA1" ] && SHA1_FMT="$(format_fp "$RAW_SHA1")"
+            [ -n "$RAW_SHA256" ] && SHA256_FMT="$(format_fp "$RAW_SHA256")"
+          else
+            KEYTOOL_OUT="$(keytool -printcert -jarfile "$DEBUG_APK")"
+            SHA1_FMT="$(echo "$KEYTOOL_OUT" | sed -n 's/^[[:space:]]*SHA1:[[:space:]]*\([0-9A-Fa-f:]\+\).*/\1/p' | head -n1 | tr '[:lower:]' '[:upper:]')"
+            SHA256_FMT="$(echo "$KEYTOOL_OUT" | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*\([0-9A-Fa-f:]\+\).*/\1/p' | head -n1 | tr '[:lower:]' '[:upper:]')"
+          fi
+
+          if [ -z "$SHA1_FMT" ] || [ -z "$SHA256_FMT" ]; then
+            echo "ERROR: Could not extract SHA-1/SHA-256 fingerprints from ${APK_NAME}." >&2
+            exit 1
+          fi
+
+          {
+            echo "## RIM AZUMI — Public Debug Signing Fingerprints"
+            echo ""
+            echo "- **Source:** \`${APK_NAME}\` (from \`android-build.yml\` run \`#${RUN_ID}\`)"
+            echo "- **Debug Package Name:** \`com.rimazumi.app.debug\`"
+            echo "- **Note:** Only public certificate digests are shown below. No private keys or passwords are accessed or printed."
+            echo ""
+            echo "| Algorithm | Value (ready for Firebase Console) |"
+            echo "|---|---|"
+            echo "| **SHA-1** | \`${SHA1_FMT}\` |"
+            echo "| **SHA-256** | \`${SHA256_FMT}\` |"
+            echo ""
+            echo "> **Important:** Without a persistent keystore saved in GitHub Secrets, GitHub Actions creates a fresh temporary debug keystore on every build run, so future APK builds will have a different SHA-1/SHA-256. The values above match the **exact APK** from run \`#${RUN_ID}\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "SHA-1:   ${SHA1_FMT}"
+          echo "SHA-256: ${SHA256_FMT}"
+
+      - name: Setup Android SDK (for Gradle signingReport)
+        if: ${{ github.event.inputs.source == 'gradle_signing_report' }}
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ""
+
+      - name: Prepare Android SDK packages
+        if: ${{ github.event.inputs.source == 'gradle_signing_report' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-${ANDROID_COMPILE_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" >/dev/null
+          set -o pipefail
+          printf "sdk.dir=%s\n" "$SDK_ROOT" > android/local.properties
+
+      - name: Setup Gradle 8.11.1 (for Gradle signingReport)
+        if: ${{ github.event.inputs.source == 'gradle_signing_report' }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Run Gradle :app:signingReport (Debug variant only)
+        if: ${{ github.event.inputs.source == 'gradle_signing_report' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$(gradle -p android :app:signingReport --no-daemon --console=plain)"
+          DEBUG_BLOCK="$(echo "$REPORT" | awk '/^Variant: debug$/{flag=1; next} /^----------$/{flag=0} flag')"
+          SHA1_FMT="$(echo "$DEBUG_BLOCK" | sed -n 's/^[[:space:]]*SHA1:[[:space:]]*\([0-9A-Fa-f:]\+\).*/\1/p' | head -n1 | tr '[:lower:]' '[:upper:]')"
+          SHA256_FMT="$(echo "$DEBUG_BLOCK" | sed -n 's/^[[:space:]]*SHA-256:[[:space:]]*\([0-9A-Fa-f:]\+\).*/\1/p' | head -n1 | tr '[:lower:]' '[:upper:]')"
+
+          if [ -z "$SHA1_FMT" ] || [ -z "$SHA256_FMT" ]; then
+            echo "ERROR: Could not parse Debug SHA-1/SHA-256 from Gradle signingReport." >&2
+            exit 1
+          fi
+
+          {
+            echo "## RIM AZUMI — Public Debug Signing Fingerprints (Gradle)"
+            echo ""
+            echo "- **Source:** \`gradle -p android :app:signingReport\` (\`Variant: debug\`)"
+            echo "- **Debug Package Name:** \`com.rimazumi.app.debug\`"
+            echo "- **Note:** Only public certificate digests are shown below. No private keys or passwords are printed."
+            echo ""
+            echo "| Algorithm | Value (ready for Firebase Console) |"
+            echo "|---|---|"
+            echo "| **SHA-1** | \`${SHA1_FMT}\` |"
+            echo "| **SHA-256** | \`${SHA256_FMT}\` |"
+            echo ""
+            echo "> **Important:** GitHub Actions runners are ephemeral. Without a fixed debug keystore stored in GitHub Secrets, this runner-generated debug keystore will change on future runs."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "SHA-1:   ${SHA1_FMT}"
+          echo "SHA-256: ${SHA256_FMT}"
+
+      - name: Cleanup temporary files
+        if: always()
+        shell: bash
+        run: rm -rf "${RUNNER_TEMP}/apk_check" android/local.properties

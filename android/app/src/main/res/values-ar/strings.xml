@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RIM AZUMI</string>
+    <string name="offline_title">لا يوجد اتصال بالإنترنت</string>
+    <string name="offline_message">يرجى التحقق من اتصال الإنترنت ثم المحاولة مرة أخرى لتصفح لقطات الألعاب في RIM AZUMI.</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="share_via">مشاركة عبر</string>
+</resources>

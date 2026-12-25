@@ -1,0 +1,6 @@
+{
+  "name": "RIM AZUMI",
+  "description": "مجتمع ألعاب اجتماعي بأسلوب Liquid Glass لمشاركة لقطات وصور الألعاب وتنظيمها في أقسام مستقلة لكل لعبة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

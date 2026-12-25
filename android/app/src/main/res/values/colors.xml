@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rim_pink">#F472B6</color>
+    <color name="rim_pink_deep">#EC4899</color>
+    <color name="rim_lavender">#A78BFA</color>
+    <color name="rim_sky">#7DD3FC</color>
+    <color name="rim_surface">#F5F0FF</color>
+    <color name="rim_surface_dark">#1A132B</color>
+    <color name="rim_text_primary">#2B2042</color>
+    <color name="rim_text_secondary">#6C618A</color>
+</resources>

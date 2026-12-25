@@ -1,0 +1,318 @@
+name: Android APK Build & Release (API 23–36+)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Optional production HTTPS API origin (leave empty for standalone embedded APK)"
+        required: false
+        default: ""
+      version_name:
+        description: "App versionName (e.g. 1.0.0)"
+        required: false
+        default: "1.0.0"
+      create_release:
+        description: "Publish a GitHub Release with attached APKs"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Build RIM AZUMI APKs (ARM64 + Universal)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    env:
+      DEFAULT_API_URL: ""
+      ANDROID_COMPILE_SDK: "36"
+      ANDROID_BUILD_TOOLS: "36.0.0"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install web dependencies (strict npm ci)
+        run: npm ci
+
+      - name: TypeScript check (web)
+        run: npm run lint
+
+      - name: Resolve version & API metadata
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_API_BASE_URL: ${{ github.event.inputs.api_base_url }}
+          VAR_API_BASE_URL: ${{ vars.RIM_AZUMI_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          elif [ -n "${INPUT_VERSION_NAME}" ]; then
+            VER="${INPUT_VERSION_NAME}"
+          else
+            VER="1.0.0"
+          fi
+          API_URL="${INPUT_API_BASE_URL:-${VAR_API_BASE_URL:-${DEFAULT_API_URL}}}"
+          API_URL="${API_URL%/}"
+          echo "version_name=$VER" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "api_base_url=$API_URL" >> "$GITHUB_OUTPUT"
+          echo "Configured version=$VER code=${GITHUB_RUN_NUMBER} api=$API_URL"
+
+      - name: Build web bundle and sync into Android assets
+        env:
+          VITE_API_BASE_URL: ${{ steps.meta.outputs.api_base_url }}
+        run: |
+          set -euo pipefail
+          npm run build
+          rm -rf android/app/src/main/assets/web
+          mkdir -p android/app/src/main/assets/web
+          cp -r dist/. android/app/src/main/assets/web/
+          rm -rf android/app/src/main/assets/web/assets/aistudio
+          rm -f android/app/src/main/assets/web/server.mjs
+          test -s android/app/src/main/assets/web/index.html
+          test -d android/app/src/main/assets/web/src/assets/game-icons
+          echo "Synced standalone web bundle into android/app/src/main/assets/web/"
+          du -sh android/app/src/main/assets/web
+
+      - name: Setup JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK Command-line Tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ""
+
+      - name: Accept all Android SDK licenses & install required packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "ERROR: Android sdkmanager not found in $SDK_ROOT/cmdline-tools/latest/bin or PATH"
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_ROOT/licenses"
+
+          echo "Using sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+
+          # Accept ALL SDK licenses non-interactively (disable pipefail only for SIGPIPE from `yes`)
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
+          LIC_EXIT=${PIPESTATUS[1]}
+          set -o pipefail
+          if [ "$LIC_EXIT" -ne 0 ]; then
+            echo "ERROR: sdkmanager --licenses exited with code $LIC_EXIT"
+            exit "$LIC_EXIT"
+          fi
+
+          echo "Accepted license files:"
+          ls -la "$SDK_ROOT/licenses"
+
+          # Install all required SDK packages non-interactively
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-${ANDROID_COMPILE_SDK}" \
+            "build-tools;${ANDROID_BUILD_TOOLS}"
+          INST_EXIT=${PIPESTATUS[1]}
+          set -o pipefail
+          if [ "$INST_EXIT" -ne 0 ]; then
+            echo "ERROR: sdkmanager install exited with code $INST_EXIT"
+            exit "$INST_EXIT"
+          fi
+
+          printf "sdk.dir=%s\n" "$SDK_ROOT" > android/local.properties
+          echo "Installed platforms:"
+          ls -1 "$SDK_ROOT/platforms"
+          echo "Installed build-tools:"
+          ls -1 "$SDK_ROOT/build-tools"
+          test -d "$SDK_ROOT/platforms/android-${ANDROID_COMPILE_SDK}"
+          test -d "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}"
+          test -x "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}/aapt2"
+          test -x "$SDK_ROOT/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+          echo "Android SDK ready: $SDK_ROOT (API ${ANDROID_COMPILE_SDK}, build-tools ${ANDROID_BUILD_TOOLS})"
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Prepare optional release keystore from secrets
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/release.jks"
+            echo "ANDROID_KEYSTORE_PATH=${RUNNER_TEMP}/release.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Android unit tests
+        run: |
+          gradle -p android testDebugUnitTest \
+            -PRIM_AZUMI_API_BASE_URL="${{ steps.meta.outputs.api_base_url }}" \
+            -PRIM_AZUMI_VERSION_NAME="${{ steps.meta.outputs.version_name }}" \
+            -PRIM_AZUMI_VERSION_CODE="${{ steps.meta.outputs.version_code }}" \
+            --no-daemon --stacktrace
+
+      - name: Run Android Lint
+        run: |
+          gradle -p android lintDebug \
+            -PRIM_AZUMI_API_BASE_URL="${{ steps.meta.outputs.api_base_url }}" \
+            -PRIM_AZUMI_VERSION_NAME="${{ steps.meta.outputs.version_name }}" \
+            -PRIM_AZUMI_VERSION_CODE="${{ steps.meta.outputs.version_code }}" \
+            --no-daemon --stacktrace
+
+      - name: Build Debug & Release APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
+        run: |
+          gradle -p android assembleDebug assembleRelease \
+            -PRIM_AZUMI_API_BASE_URL="${{ steps.meta.outputs.api_base_url }}" \
+            -PRIM_AZUMI_VERSION_NAME="${{ steps.meta.outputs.version_name }}" \
+            -PRIM_AZUMI_VERSION_CODE="${{ steps.meta.outputs.version_code }}" \
+            --no-daemon --stacktrace
+
+      - name: Verify all APKs, signatures, ABIs, and generate build report
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf artifacts
+          mkdir -p artifacts/apks
+          find android/app/build/outputs/apk -type f -name "*.apk" -exec cp {} artifacts/apks/ \;
+
+          # Require all expected APK variants to exist
+          ls artifacts/apks/*arm64-v8a-debug*.apk >/dev/null
+          ls artifacts/apks/*arm64-v8a-release*.apk >/dev/null
+          ls artifacts/apks/*armeabi-v7a-release*.apk >/dev/null
+          ls artifacts/apks/*x86_64-release*.apk >/dev/null
+          ls artifacts/apks/*universal-debug*.apk >/dev/null
+          ls artifacts/apks/*universal-release*.apk >/dev/null
+
+          AAPT2="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt2"
+          APKSIGNER="$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner"
+
+          SIGN_MODE="Debug fallback signature (configure ANDROID_KEYSTORE_* secrets for Play Store release signing)"
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            SIGN_MODE="Production Release keystore (GitHub Secrets)"
+          fi
+
+          {
+            echo "# RIM AZUMI Android Build Report"
+            echo ""
+            echo "- **Version:** \`${{ steps.meta.outputs.version_name }}\` (code \`${{ steps.meta.outputs.version_code }}\`)"
+            echo "- **API Origin:** \`${{ steps.meta.outputs.api_base_url }}\`"
+            echo "- **Signing:** ${SIGN_MODE}"
+            echo "- **SDK Range:** \`minSdk 23\` (Android 6.0) -> \`targetSdk 36\` (Android 16 + Android 17 forward-compat)"
+            echo "- **Toolchain:** Node 22 · JDK 17 · Gradle 8.11.1 · AGP 8.9.1 · Kotlin 2.1.20"
+            echo ""
+            echo "## Generated APK Files"
+            echo ""
+            echo "| File | Size | Signature | Native Libraries (.so) |"
+            echo "|---|---:|---|---|"
+          } > artifacts/build-report.md
+
+          for apk in artifacts/apks/*.apk; do
+            NAME="$(basename "$apk")"
+            SIZE="$(du -h "$apk" | awk '{print $1}')"
+            "$APKSIGNER" verify "$apk" >/dev/null
+            SO_LIST="$(unzip -l "$apk" | awk '/\.so$/ {print $4}' | tr '\n' ' ' | sed 's/ $//')"
+            if [ -z "$SO_LIST" ]; then
+              SO_LIST="None (pure Kotlin / Android System WebView)"
+            fi
+            echo "| \`$NAME\` | $SIZE | Verified | $SO_LIST |" >> artifacts/build-report.md
+          done
+
+          ARM64_APK="$(ls artifacts/apks/*arm64-v8a-release*.apk | head -n1)"
+          {
+            echo ""
+            echo "## ARM64 Release Badging"
+            echo '```'
+            "$AAPT2" dump badging "$ARM64_APK" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|native-code:|uses-permission:)' || true
+            echo '```'
+          } >> artifacts/build-report.md
+
+          cat artifacts/build-report.md >> "$GITHUB_STEP_SUMMARY"
+          cat artifacts/build-report.md
+
+      - name: Upload APKs and build report to Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: rim-azumi-apks-${{ steps.meta.outputs.version_name }}
+          path: |
+            artifacts/apks/*.apk
+            artifacts/build-report.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload unit test & lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rim-azumi-reports-${{ steps.meta.outputs.version_name }}
+          path: |
+            android/app/build/reports/tests/
+            android/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.meta.outputs.version_name) }}
+          name: "RIM AZUMI ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v{0}', steps.meta.outputs.version_name) }}"
+          generate_release_notes: true
+          body_path: artifacts/build-report.md
+          files: artifacts/apks/*.apk
+
+      - name: Cleanup temporary release keystore
+        if: always()
+        shell: bash
+        run: rm -f "${RUNNER_TEMP}/release.jks"

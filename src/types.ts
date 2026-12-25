@@ -37,10 +37,27 @@ export const SUPPORTED_LANGUAGES: LanguageOption[] = [
 export type FeedMode = 'forYou' | 'following' | 'explore';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type GlassIntensity = 'subtle' | 'standard' | 'rich';
+export type FontPreset = 'default' | 'royal' | 'mystic' | 'dreamy';
 export type UserRole = 'user' | 'moderator' | 'admin';
 export type MessageStatus = 'sent' | 'delivered' | 'read';
 export type ReportStatus = 'pending' | 'reviewed' | 'resolved' | 'dismissed';
 export type VerificationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface FontPresetOption {
+  id: FontPreset;
+  labelEn: string;
+  labelAr: string;
+  labelJa: string;
+  sampleEn: string;
+  sampleAr: string;
+}
+
+export const FONT_PRESETS: FontPresetOption[] = [
+  { id: 'default', labelEn: 'RIM Default', labelAr: 'الافتراضي', labelJa: 'デフォルト', sampleEn: 'RIM AZUMI', sampleAr: 'ريم أزومي' },
+  { id: 'royal', labelEn: 'Royal Fantasy', labelAr: 'فانتازيا ملكي', labelJa: 'ロイヤル', sampleEn: 'RIM AZUMI', sampleAr: 'ريم أزومي' },
+  { id: 'mystic', labelEn: 'Mystic Serif', labelAr: 'سحري كلاسيكي', labelJa: 'ミスティック', sampleEn: 'RIM AZUMI', sampleAr: 'ريم أزومي' },
+  { id: 'dreamy', labelEn: 'Dreamy Soft', labelAr: 'حالم ناعم', labelJa: 'ドリーミー', sampleEn: 'RIM AZUMI', sampleAr: 'ريم أزومي' },
+];
 
 export interface NotificationSettings {
   likes: boolean;
@@ -61,6 +78,7 @@ export interface UserSettings {
   language: Language;
   theme: ThemeMode;
   glassIntensity: GlassIntensity;
+  fontStyle?: FontPreset;
   notifications: NotificationSettings;
   privacy: PrivacySettings;
 }
@@ -196,15 +214,6 @@ export interface ConversationItem {
   createdAt: string;
 }
 
-export interface ExternalLinkItem {
-  id: string;
-  url: string;
-  title: string;
-  note?: string;
-  source: 'pinterest';
-  createdAt: string;
-}
-
 export interface CollectionItem {
   id: string;
   ownerId: string;
@@ -212,30 +221,10 @@ export interface CollectionItem {
   description: string;
   isPrivate: boolean;
   postIds: string[];
-  externalLinks?: ExternalLinkItem[];
   postsCount: number;
   previewImages?: string[];
   createdAt: string;
   updatedAt: string;
-}
-
-export interface PinterestPinItem {
-  id: string;
-  title: string;
-  description: string;
-  imageUrl: string;
-  link: string;
-  source: 'pinterest_api_v5';
-}
-
-export interface PinterestSearchResponse {
-  mode: 'api_v5' | 'official_search_links';
-  configured: boolean;
-  query: string;
-  officialSearchUrl: string;
-  pins: PinterestPinItem[];
-  categories: { id: string; label: string; query: string; url: string }[];
-  notice?: string;
 }
 
 export interface HashtagStat {
@@ -355,4 +344,4 @@ export interface OAuthProviderStatus {
   androidCallbackUrl?: string;
 }
 
-export type TabId = 'home' | 'explore' | 'pinterest' | 'messages' | 'notifications' | 'profile';
+export type TabId = 'home' | 'explore' | 'messages' | 'notifications' | 'profile';

@@ -4,7 +4,6 @@
  */
 
 export const MAX_IMAGE_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
-const INTRO_SEEN_KEY = 'rim_azumi_intro_seen_v1';
 const SEARCH_HISTORY_KEY = 'rim_azumi_search_history_v1';
 
 export function supportsBackdropFilter(): boolean {
@@ -43,8 +42,6 @@ declare global {
       shareText?: (title: string, text: string) => void;
       copyText?: (text: string) => void;
       saveImage?: (urlOrDataUrl: string, fileName: string) => boolean;
-      hasSeenIntro?: () => boolean;
-      markIntroSeen?: () => void;
       requestCameraPermission?: () => void;
       requestMediaPermissions?: () => void;
       requestNotificationPermission?: () => void;
@@ -86,7 +83,7 @@ export function showBrowserOrNativeNotification(title: string, body: string): vo
   }
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
     try {
-      new Notification(title, { body, icon: '/favicon.ico' });
+      new Notification(title, { body, icon: '/assets/rim-azumi-icon-192.png' });
     } catch {
       // ignore notification errors
     }
@@ -133,42 +130,6 @@ export function clearSearchHistory(): void {
     window.localStorage.removeItem(SEARCH_HISTORY_KEY);
   } catch {
     // ignore
-  }
-}
-
-/**
- * Permanent one-time intro flag (persisted across refresh, reopen, and app updates).
- * Uses native Android SharedPreferences inside the APK plus localStorage fallback.
- */
-export function hasSeenIntro(): boolean {
-  if (typeof window === 'undefined') return true;
-  if (typeof window.RimAzumiNative?.hasSeenIntro === 'function') {
-    try {
-      if (window.RimAzumiNative.hasSeenIntro()) return true;
-    } catch {
-      // fall back to localStorage
-    }
-  }
-  try {
-    return window.localStorage.getItem(INTRO_SEEN_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function markIntroSeen(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(INTRO_SEEN_KEY, '1');
-  } catch {
-    // ignore storage errors
-  }
-  if (typeof window.RimAzumiNative?.markIntroSeen === 'function') {
-    try {
-      window.RimAzumiNative.markIntroSeen();
-    } catch {
-      // ignore bridge errors
-    }
   }
 }
 

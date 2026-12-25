@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.RimAzumi" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/rim_pink</item>
+        <item name="colorPrimary">@color/rim_rose</item>
         <item name="colorPrimaryDark">@color/rim_lavender</item>
-        <item name="colorAccent">@color/rim_sky</item>
-        <item name="android:windowBackground">@drawable/bg_splash</item>
+        <item name="colorAccent">@color/rim_pink</item>
+        <item name="android:windowBackground">@color/rim_splash_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
     <style name="Theme.RimAzumi.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/rim_surface</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_crown</item>
+        <item name="windowSplashScreenBackground">@color/rim_splash_bg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launch_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.RimAzumi</item>
     </style>
 </resources>

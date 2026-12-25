@@ -14,13 +14,10 @@ import {
   LayoutGrid,
   MessageCircle,
   Hash,
-  Pin,
 } from 'lucide-react';
 import { api, getSessionToken } from './api';
 import { getLanguageDir, getTranslations } from './i18n';
 import {
-  hasSeenIntro,
-  markIntroSeen,
   shareTextNatively,
   showBrowserOrNativeNotification,
 } from './utils/platform';
@@ -30,6 +27,7 @@ import {
   type CollectionItem,
   type CurrentUser,
   type FeedMode,
+  type FontPreset,
   type GameCategory,
   type GlassIntensity,
   type Language,
@@ -41,7 +39,7 @@ import {
 } from './types';
 import { BrandLogoMark } from './components/BrandMark';
 import { Avatar } from './components/Avatar';
-import { SplashIntro } from './components/SplashIntro';
+import { LaunchScreen } from './components/LaunchScreen';
 import { AuthModal } from './components/AuthModal';
 import { MasonryPostCard } from './components/MasonryPostCard';
 import { PostDetailModal } from './components/PostDetailModal';
@@ -58,30 +56,39 @@ import { CollectionsModal } from './components/CollectionsModal';
 import { ReportModal } from './components/ReportModal';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { SkeletonGrid } from './components/SkeletonGrid';
-import { RimPinterestView } from './components/RimPinterestView';
 
 const PREF_KEY = 'rim_azumi_ui_prefs_v1';
 
-function readUiPrefs(): { lang: Language; theme: ThemeMode; glass: GlassIntensity } {
+function isValidFontPreset(value: unknown): value is FontPreset {
+  return value === 'default' || value === 'royal' || value === 'mystic' || value === 'dreamy';
+}
+
+function readUiPrefs(): { lang: Language; theme: ThemeMode; glass: GlassIntensity; font: FontPreset } {
   try {
     const raw = localStorage.getItem(PREF_KEY);
     if (raw) {
-      const p = JSON.parse(raw) as Partial<{ lang: Language; theme: ThemeMode; glass: GlassIntensity }>;
+      const p = JSON.parse(raw) as Partial<{
+        lang: Language;
+        theme: ThemeMode;
+        glass: GlassIntensity;
+        font: FontPreset;
+      }>;
       const validLang = SUPPORTED_LANGUAGES.some((opt) => opt.code === p.lang) ? (p.lang as Language) : 'ar';
       const validTheme: ThemeMode = p.theme === 'dark' || p.theme === 'system' ? p.theme : 'light';
       return {
         lang: validLang,
         theme: validTheme,
         glass: p.glass === 'subtle' || p.glass === 'rich' ? p.glass : 'standard',
+        font: isValidFontPreset(p.font) ? p.font : 'default',
       };
     }
   } catch {
     // ignore
   }
-  return { lang: 'ar', theme: 'light', glass: 'standard' };
+  return { lang: 'ar', theme: 'light', glass: 'standard', font: 'default' };
 }
 
-function writeUiPrefs(prefs: { lang: Language; theme: ThemeMode; glass: GlassIntensity }) {
+function writeUiPrefs(prefs: { lang: Language; theme: ThemeMode; glass: GlassIntensity; font: FontPreset }) {
   try {
     localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
   } catch {
@@ -94,8 +101,9 @@ export default function App() {
   const [lang, setLang] = useState<Language>(initialPrefs.lang);
   const [theme, setTheme] = useState<ThemeMode>(initialPrefs.theme);
   const [glassIntensity, setGlassIntensity] = useState<GlassIntensity>(initialPrefs.glass);
+  const [fontStyle, setFontStyle] = useState<FontPreset>(initialPrefs.font);
 
-  const [showSplash, setShowSplash] = useState(() => !hasSeenIntro());
+  const [showLaunch, setShowLaunch] = useState(true);
   const [activeTab, setActiveTab] = useState<TabId>('home');
   const [feedMode, setFeedMode] = useState<FeedMode>('forYou');
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
@@ -159,7 +167,8 @@ export default function App() {
     root.lang = lang;
     root.dir = getLanguageDir(lang);
     root.setAttribute('data-glass', glassIntensity);
-    writeUiPrefs({ lang, theme, glass: glassIntensity });
+    root.setAttribute('data-font', fontStyle);
+    writeUiPrefs({ lang, theme, glass: glassIntensity, font: fontStyle });
 
     const applyTheme = () => {
       const prefersDark =
@@ -175,7 +184,7 @@ export default function App() {
       return () => mq.removeEventListener('change', handler);
     }
     return undefined;
-  }, [lang, theme, glassIntensity]);
+  }, [lang, theme, glassIntensity, fontStyle]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(searchQuery.trim()), 200);
@@ -274,6 +283,9 @@ export default function App() {
         setCurrentUser(res.user);
         setUnreadCount(res.user.unreadNotificationsCount || 0);
         setUnreadMessagesCount(res.user.unreadMessagesCount || 0);
+        if (isValidFontPreset(res.user.settings?.fontStyle)) {
+          setFontStyle(res.user.settings.fontStyle);
+        }
         setAuthOpen(false);
         setActiveTab('home');
         notify(lang === 'ar' ? 'تم تسجيل الدخول بنجاح!' : 'Signed in successfully!');
@@ -298,6 +310,9 @@ export default function App() {
           setCurrentUser(user);
           setUnreadCount(user.unreadNotificationsCount);
           setUnreadMessagesCount(user.unreadMessagesCount || 0);
+          if (isValidFontPreset(user.settings?.fontStyle)) {
+            setFontStyle(user.settings.fontStyle);
+          }
         }
       })
       .catch(() => {});
@@ -418,6 +433,16 @@ export default function App() {
     if (currentUser) {
       api
         .updateMe({ settings: { ...currentUser.settings, glassIntensity: next } })
+        .then(({ user }) => setCurrentUser(user))
+        .catch(() => {});
+    }
+  };
+
+  const handleFontStyleChange = (next: FontPreset) => {
+    setFontStyle(next);
+    if (currentUser) {
+      api
+        .updateMe({ settings: { ...currentUser.settings, fontStyle: next } })
         .then(({ user }) => setCurrentUser(user))
         .catch(() => {});
     }
@@ -661,7 +686,6 @@ export default function App() {
 
   const hideMobileGlobalHeader =
     activeTab === 'explore' ||
-    activeTab === 'pinterest' ||
     activeTab === 'profile' ||
     activeTab === 'messages' ||
     (activeTab === 'home' && (Boolean(selectedGame) || Boolean(activeHashtag)));
@@ -670,15 +694,7 @@ export default function App() {
     <div className="relative min-h-[100dvh] text-[#1e1633] dark:text-[#f7f4ff]">
       <div className="ambient-canvas" />
 
-      {showSplash && (
-        <SplashIntro
-          lang={lang}
-          onDone={() => {
-            markIntroSeen();
-            setShowSplash(false);
-          }}
-        />
-      )}
+      {showLaunch && <LaunchScreen onDone={() => setShowLaunch(false)} />}
 
       {/* Floating Toast */}
       {toast && (
@@ -751,21 +767,6 @@ export default function App() {
               type="button"
               onClick={() => {
                 setActiveHashtag(null);
-                setActiveTab('pinterest');
-              }}
-              className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 pb-0.5 transition-colors ${
-                activeTab === 'pinterest'
-                  ? 'text-[#f04fa6] border-b-2 border-[#f04fa6]'
-                  : 'hover:text-[#1e1633] dark:hover:text-white'
-              }`}
-            >
-              <Pin className="h-3.5 w-3.5 text-[#f04fa6]" />
-              <span dir="ltr">RIM PINTEREST</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveHashtag(null);
                 setActiveTab('messages');
               }}
               className={`whitespace-nowrap shrink-0 pb-0.5 transition-colors tabular-nums ${
@@ -822,19 +823,11 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('pinterest')}
-              aria-label="RIM PINTEREST"
-              className="lg:hidden liquid-glass-subtle flex h-10 w-10 items-center justify-center rounded-full text-[#f04fa6] transition-transform active:scale-95"
-            >
-              <Pin className="h-4.5 w-4.5" />
-            </button>
-            <button
-              type="button"
               onClick={() => setActiveTab('notifications')}
               aria-label={t.navNotifications}
               className="lg:hidden relative liquid-glass-subtle flex h-10 w-10 items-center justify-center rounded-full text-[#2b2042] dark:text-white transition-transform active:scale-95"
             >
-              <Bell className="h-5 w-5" />
+              <Bell className="h-5 w-5 icon-fantasy-secondary" />
               {unreadCount > 0 && (
                 <span className="absolute top-1.5 end-1.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#1f1734]" />
               )}
@@ -1267,7 +1260,6 @@ export default function App() {
             lang={lang}
             onBack={() => setActiveTab('home')}
             onSelectGame={openGameSection}
-            onOpenPinterest={() => setActiveTab('pinterest')}
             onOpenAddGame={() => {
               if (!currentUser) {
                 setAuthOpen(true);
@@ -1275,16 +1267,6 @@ export default function App() {
               }
               setAddGameOpen(true);
             }}
-          />
-        )}
-
-        {activeTab === 'pinterest' && (
-          <RimPinterestView
-            lang={lang}
-            currentUser={currentUser}
-            onBack={() => setActiveTab('explore')}
-            onRequireAuth={() => setAuthOpen(true)}
-            onNotify={notify}
           />
         )}
 
@@ -1445,6 +1427,9 @@ export default function App() {
           setCurrentUser(user);
           setUnreadCount(user.unreadNotificationsCount);
           setUnreadMessagesCount(user.unreadMessagesCount || 0);
+          if (isValidFontPreset(user.settings?.fontStyle)) {
+            setFontStyle(user.settings.fontStyle);
+          }
           setViewingUserId(null);
           setActiveTab('home');
           void loadPosts();
@@ -1511,11 +1496,13 @@ export default function App() {
         lang={lang}
         theme={theme}
         glassIntensity={glassIntensity}
+        fontStyle={fontStyle}
         currentUser={currentUser}
         onClose={() => setSettingsOpen(false)}
         onLanguageChange={handleLanguageChange}
         onThemeChange={handleThemeChange}
         onGlassChange={handleGlassChange}
+        onFontStyleChange={handleFontStyleChange}
         onUserUpdated={(user) => {
           setCurrentUser(user);
           setProfileData((prev) =>
@@ -1532,7 +1519,6 @@ export default function App() {
           setActiveTab('home');
           void loadPosts();
         }}
-        onReplayIntro={() => setShowSplash(true)}
         onOpenAdmin={() => setAdminOpen(true)}
         onNotify={notify}
       />

@@ -42,7 +42,7 @@
             android:layout_width="88dp"
             android:layout_height="88dp"
             android:contentDescription="@string/app_name"
-            android:src="@drawable/ic_splash_crown" />
+            android:src="@drawable/ic_launch_logo" />
 
         <TextView
             android:id="@+id/error_title"

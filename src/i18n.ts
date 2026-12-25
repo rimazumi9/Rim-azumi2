@@ -150,7 +150,6 @@ export interface TranslationDict {
   glassSubtle: string;
   glassStandard: string;
   glassRich: string;
-  replayIntro: string;
   signOut: string;
   deleteAccount: string;
   confirmDeleteAccount: string;
@@ -319,7 +318,6 @@ const en: TranslationDict = {
   glassSubtle: 'Subtle',
   glassStandard: 'Standard',
   glassRich: 'Rich',
-  replayIntro: 'Replay Intro Screen',
   signOut: 'Sign Out',
   deleteAccount: 'Delete Account',
   confirmDeleteAccount: 'This permanently deletes your account, posts, and activity. Continue?',
@@ -488,7 +486,6 @@ const ar: TranslationDict = {
   glassSubtle: 'هادئة',
   glassStandard: 'متوازنة',
   glassRich: 'فاخرة',
-  replayIntro: 'إعادة عرض شاشة البداية',
   signOut: 'تسجيل الخروج',
   deleteAccount: 'حذف الحساب نهائياً',
   confirmDeleteAccount: 'سيتم حذف حسابك ومنشوراتك وجميع تفاعلاتك نهائياً. هل أنت متأكد؟',

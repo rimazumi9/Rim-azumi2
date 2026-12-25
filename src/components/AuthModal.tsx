@@ -4,7 +4,7 @@ import { api, isStandaloneEmbeddedApp } from '../api';
 import { getTranslations } from '../i18n';
 import type { CurrentUser, Language, OAuthProviderStatus } from '../types';
 import { copyTextSafely, isAndroidNativeApp, openExternalUrlNatively } from '../utils/platform';
-import { BrandCrownIcon } from './BrandMark';
+import { BrandLogoMark } from './BrandMark';
 
 interface AuthModalProps {
   open: boolean;
@@ -366,10 +366,8 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
             </h2>
             <p className="mt-1 text-xs font-semibold text-white/95 drop-shadow-sm">{t.authSubtitle}</p>
 
-            <div className="mt-6 flex h-28 w-28 items-center justify-center rounded-full border-[3px] border-white/85 bg-white/25 shadow-[0_14px_34px_rgba(92,58,164,0.34),0_0_24px_rgba(255,255,255,0.45),inset_0_2px_16px_rgba(255,255,255,0.5)] backdrop-blur-2xl sm:mt-4 sm:h-24 sm:w-24">
-              <div className="drop-shadow-[0_4px_14px_rgba(255,200,92,0.75)]">
-                <BrandCrownIcon size={54} golden />
-              </div>
+            <div className="mt-6 flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-[3px] border-white/90 bg-white shadow-[0_14px_34px_rgba(92,58,164,0.34),0_0_24px_rgba(255,255,255,0.45)] sm:mt-4 sm:h-24 sm:w-24">
+              <BrandLogoMark size={84} />
             </div>
           </div>
 

@@ -8,7 +8,6 @@ import type {
   CommentItem,
   ConversationItem,
   CurrentUser,
-  ExternalLinkItem,
   FeedMode,
   FounderStatus,
   GameCategory,
@@ -16,7 +15,6 @@ import type {
   MessageItem,
   NotificationItem,
   OAuthProviderStatus,
-  PinterestSearchResponse,
   PostItem,
   PublicUser,
   ReportItem,
@@ -429,42 +427,6 @@ export const api = {
           `/api/collections/${encodeURIComponent(collectionId)}/posts`,
           { method: 'POST', body: JSON.stringify({ postId }) }
         ),
-  addCollectionExternalLink: (collectionId: string, body: { url: string; title: string; note?: string }) =>
-    isStandaloneEmbeddedApp()
-      ? Promise.reject(offlineFeatureError('Pinterest bookmarks sync'))
-      : apiFetch<{ link: ExternalLinkItem; externalLinks: ExternalLinkItem[] }>(
-          `/api/collections/${encodeURIComponent(collectionId)}/links`,
-          { method: 'POST', body: JSON.stringify(body) }
-        ),
-  removeCollectionExternalLink: (collectionId: string, linkId: string) =>
-    isStandaloneEmbeddedApp()
-      ? Promise.reject(offlineFeatureError('Pinterest bookmarks sync'))
-      : apiFetch<{ ok: true; externalLinks: ExternalLinkItem[] }>(
-          `/api/collections/${encodeURIComponent(collectionId)}/links/${encodeURIComponent(linkId)}`,
-          { method: 'DELETE' }
-        ),
-  searchPinterest: (q: string) => {
-    const clean = q.trim();
-    if (isStandaloneEmbeddedApp()) {
-      const encoded = encodeURIComponent(clean || 'gaming aesthetic');
-      return Promise.resolve({
-        mode: 'official_search_links',
-        configured: false,
-        query: clean,
-        officialSearchUrl: `https://www.pinterest.com/search/pins/?q=${encoded}`,
-        pins: [],
-        categories: [
-          { id: 'minecraft', label: 'Minecraft', query: 'Minecraft builds shaders aesthetic', url: 'https://www.pinterest.com/search/pins/?q=Minecraft+builds+shaders+aesthetic' },
-          { id: 'free-fire', label: 'Free Fire', query: 'Free Fire gaming wallpaper aesthetic', url: 'https://www.pinterest.com/search/pins/?q=Free+Fire+gaming+wallpaper+aesthetic' },
-          { id: 'roblox', label: 'Roblox', query: 'Roblox avatar outfits room aesthetic', url: 'https://www.pinterest.com/search/pins/?q=Roblox+avatar+outfits+room+aesthetic' },
-          { id: 'pubg', label: 'PUBG Mobile', query: 'PUBG Mobile gaming aesthetic wallpaper', url: 'https://www.pinterest.com/search/pins/?q=PUBG+Mobile+gaming+aesthetic+wallpaper' },
-          { id: 'genshin', label: 'Genshin Impact', query: 'Genshin Impact scenery art aesthetic', url: 'https://www.pinterest.com/search/pins/?q=Genshin+Impact+scenery+art+aesthetic' },
-          { id: 'fortnite', label: 'Fortnite', query: 'Fortnite creative skins wallpaper', url: 'https://www.pinterest.com/search/pins/?q=Fortnite+creative+skins+wallpaper' },
-        ],
-      } as PinterestSearchResponse);
-    }
-    return apiFetch<PinterestSearchResponse>(`/api/pinterest/search?q=${encodeURIComponent(clean)}`);
-  },
 
   // Hashtags & Smart Search
   getTrendingHashtags: () =>

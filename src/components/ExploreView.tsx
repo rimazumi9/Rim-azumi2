@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Gamepad2, Search, Plus, ArrowLeft, ArrowRight, Pin } from 'lucide-react';
+import { Gamepad2, Search, Plus, ArrowLeft, ArrowRight } from 'lucide-react';
 import { getTranslations } from '../i18n';
 import type { GameCategory, Language } from '../types';
 
@@ -60,14 +60,12 @@ export function ExploreView({
   lang,
   onSelectGame,
   onOpenAddGame,
-  onOpenPinterest,
   onBack,
 }: {
   games: GameCategory[];
   lang: Language;
   onSelectGame: (gameId: string) => void;
   onOpenAddGame: () => void;
-  onOpenPinterest?: () => void;
   onBack?: () => void;
 }) {
   const t = getTranslations(lang);
@@ -113,7 +111,7 @@ export function ExploreView({
 
       {showSearch && (
         <div className="animate-fade-up relative">
-          <Search className="pointer-events-none absolute top-1/2 start-4 h-4 w-4 -translate-y-1/2 text-violet-400" />
+          <Search className="pointer-events-none absolute top-1/2 start-4 h-4 w-4 -translate-y-1/2 icon-fantasy-secondary" />
           <input
             type="search"
             autoFocus
@@ -123,34 +121,6 @@ export function ExploreView({
             className="liquid-input w-full rounded-full py-2.5 ps-10 pe-4 text-sm"
           />
         </div>
-      )}
-
-      {/* RIM PINTEREST Entry Banner */}
-      {onOpenPinterest && (
-        <button
-          type="button"
-          onClick={onOpenPinterest}
-          className="group liquid-glass animate-fade-up flex w-full items-center justify-between gap-3 rounded-[26px] border border-[#f04fa6]/25 bg-gradient-to-r from-[#f04fa6]/12 via-[#c084fc]/14 to-[#65b8ff]/12 p-4 text-start transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.985]"
-        >
-          <div className="flex min-w-0 items-center gap-3.5">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[18px] bg-gradient-to-br from-[#f04fa6] via-[#b85cff] to-[#7c3aed] text-white shadow-[0_8px_20px_rgba(240,79,166,0.3)] transition-transform group-hover:scale-105">
-              <Pin className="h-5.5 w-5.5" />
-            </span>
-            <div className="min-w-0">
-              <p dir="ltr" className="font-display truncate text-sm font-extrabold tracking-wide text-[#1e1633] dark:text-white text-start">
-                RIM PINTEREST
-              </p>
-              <p className="mt-0.5 truncate text-xs text-[#6c618a] dark:text-violet-200/85">
-                {lang === 'ar'
-                  ? 'ابحث في Pinterest الرسمي واحفظ الأفكار داخل مجموعاتك'
-                  : 'Search official Pinterest & save ideas to collections'}
-              </p>
-            </div>
-          </div>
-          <span className="liquid-glass-subtle flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#f04fa6]">
-            {lang === 'ar' ? <ArrowLeft className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />}
-          </span>
-        </button>
       )}
 
       {/* 2-Column Reference Square-Tall Grid matching screen 4 */}

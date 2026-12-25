@@ -33,6 +33,7 @@ export interface StoredUser {
     language: 'ar' | 'en' | 'ja' | 'fr' | 'es' | 'de' | 'pt' | 'ko' | 'zh' | 'tr' | 'ru' | 'hi';
     theme: ThemeMode;
     glassIntensity: 'subtle' | 'standard' | 'rich';
+    fontStyle?: 'default' | 'royal' | 'mystic' | 'dreamy';
     notifications: {
       likes: boolean;
       comments: boolean;
@@ -161,15 +162,6 @@ export interface StoredHiddenPost {
   createdAt: string;
 }
 
-export interface StoredExternalLink {
-  id: string;
-  url: string;
-  title: string;
-  note?: string;
-  source: 'pinterest';
-  createdAt: string;
-}
-
 export interface StoredCollection {
   id: string;
   ownerId: string;
@@ -177,7 +169,6 @@ export interface StoredCollection {
   description: string;
   isPrivate: boolean;
   postIds: string[];
-  externalLinks?: StoredExternalLink[];
   createdAt: string;
   updatedAt: string;
 }

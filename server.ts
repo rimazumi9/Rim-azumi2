@@ -368,6 +368,10 @@ app.post('/api/auth/register/verify-code', otpVerifyLimiter, (req: Request, res:
   }
 
   if (pending.expiresAt < now) {
+    pending.usedAt = new Date(now).toISOString();
+    pending.codeHash = '';
+    pending.passwordHash = '';
+    saveDb(db);
     res.status(400).json({
       error: 'VERIFICATION_CODE_EXPIRED',
       message: 'This verification code has expired. Please request a new one.',
@@ -450,6 +454,7 @@ app.post('/api/auth/register/verify-code', otpVerifyLimiter, (req: Request, res:
       language: 'ar',
       theme: 'system',
       glassIntensity: 'standard',
+      fontStyle: 'default',
       notifications: { likes: true, comments: true, follows: true, messages: true, mentions: true, replies: true },
       privacy: { privateSaves: false, showActivity: true, allowMessages: 'everyone' },
     },
@@ -555,6 +560,9 @@ app.patch('/api/users/me', requireAuth, (req: AuthedRequest, res: Response) => {
     }
     if (s.glassIntensity === 'subtle' || s.glassIntensity === 'standard' || s.glassIntensity === 'rich') {
       user.settings.glassIntensity = s.glassIntensity;
+    }
+    if (s.fontStyle === 'default' || s.fontStyle === 'royal' || s.fontStyle === 'mystic' || s.fontStyle === 'dreamy') {
+      user.settings.fontStyle = s.fontStyle;
     }
     if (s.notifications && typeof s.notifications === 'object') {
       if (typeof s.notifications.likes === 'boolean') user.settings.notifications.likes = s.notifications.likes;

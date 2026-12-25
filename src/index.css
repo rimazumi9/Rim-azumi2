@@ -2,10 +2,12 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --font-display: "Plus Jakarta Sans", "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-body: "IBM Plex Sans Arabic", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Plus Jakarta Sans", "IBM Plex Sans Arabic", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "IBM Plex Sans Arabic", "Plus Jakarta Sans", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: var(--font-display);
+  --font-button: var(--font-display);
 
-  /* Reference Dreamy Pink / Lavender / Sky / Pearlescent White Liquid Glass */
+  /* Unified Fantasy Pink / Lavender / Crimson-Rose / Sky Liquid Glass */
   --canvas-bg: #f1ecff;
   --canvas-ink: #1e1633;
   --canvas-muted: #6c618a;
@@ -15,12 +17,17 @@
   --glass-border-outer: rgba(255, 255, 255, 0.85);
   --glass-hairline: rgba(168, 139, 250, 0.22);
   --glass-highlight: rgba(255, 255, 255, 0.96);
-  --glass-shadow: 0 14px 36px rgba(124, 92, 200, 0.12), 0 3px 10px rgba(236, 72, 153, 0.06);
+  --glass-shadow: 0 14px 36px rgba(124, 92, 200, 0.12), 0 3px 10px rgba(255, 46, 95, 0.07);
   --glass-blur: 24px;
+  --accent-rose: #ff2e5f;
   --accent-pink: #f04fa6;
   --accent-lavender: #9c7dff;
   --accent-sky: #65b8ff;
-  --orb-1: rgba(249, 168, 212, 0.46);
+  --icon-primary: #ff2e5f;
+  --icon-secondary: #8b5cf6;
+  --icon-accent: #f04fa6;
+  --icon-muted: #6b5d8b;
+  --orb-1: rgba(255, 162, 198, 0.44);
   --orb-2: rgba(196, 181, 253, 0.48);
   --orb-3: rgba(147, 210, 255, 0.42);
   --orb-4: rgba(255, 255, 255, 0.85);
@@ -36,14 +43,45 @@
   --glass-border-outer: rgba(255, 255, 255, 0.16);
   --glass-hairline: rgba(196, 181, 253, 0.18);
   --glass-highlight: rgba(255, 255, 255, 0.24);
-  --glass-shadow: 0 16px 42px rgba(4, 2, 14, 0.55), 0 2px 10px rgba(240, 79, 166, 0.12);
+  --glass-shadow: 0 16px 42px rgba(4, 2, 14, 0.55), 0 2px 10px rgba(255, 46, 95, 0.14);
+  --accent-rose: #ff5580;
   --accent-pink: #ff69b8;
   --accent-lavender: #b49bff;
   --accent-sky: #7cc6ff;
-  --orb-1: rgba(236, 72, 153, 0.22);
+  --icon-primary: #ff638a;
+  --icon-secondary: #c4b5fd;
+  --icon-accent: #ff7cc2;
+  --icon-muted: #b8add3;
+  --orb-1: rgba(255, 46, 95, 0.2);
   --orb-2: rgba(139, 92, 246, 0.26);
   --orb-3: rgba(56, 189, 248, 0.18);
   --orb-4: rgba(30, 22, 54, 0.4);
+}
+
+/* Fantasy Typography System — Multi-script safe (AR, EN, JA, KO, ZH, RU, HI) */
+html[data-font="default"] {
+  --font-display: "Plus Jakarta Sans", "IBM Plex Sans Arabic", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "IBM Plex Sans Arabic", "Plus Jakarta Sans", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: var(--font-display);
+  --font-button: var(--font-display);
+}
+html[data-font="royal"] {
+  --font-display: "Cinzel", "Amiri", "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
+  --font-heading: "Cinzel", "Amiri", "Noto Serif JP", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", "IBM Plex Sans Arabic", "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-button: "Plus Jakarta Sans", "IBM Plex Sans Arabic", "Noto Sans JP", sans-serif;
+}
+html[data-font="mystic"] {
+  --font-display: "Cormorant Garamond", "El Messiri", "Noto Serif JP", "Hiragino Mincho ProN", Georgia, serif;
+  --font-heading: "Cormorant Garamond", "El Messiri", "Noto Serif JP", Georgia, serif;
+  --font-body: "El Messiri", "Cormorant Garamond", "IBM Plex Sans Arabic", "Noto Sans JP", sans-serif;
+  --font-button: "El Messiri", "Plus Jakarta Sans", "Noto Sans JP", sans-serif;
+}
+html[data-font="dreamy"] {
+  --font-display: "Quicksand", "Cairo", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", sans-serif;
+  --font-heading: "Quicksand", "Cairo", "M PLUS Rounded 1c", sans-serif;
+  --font-body: "Cairo", "Quicksand", "M PLUS Rounded 1c", "Noto Sans JP", sans-serif;
+  --font-button: "Quicksand", "Cairo", "M PLUS Rounded 1c", sans-serif;
 }
 
 html[data-glass="subtle"] {
@@ -75,6 +113,28 @@ body {
 
 .font-display {
   font-family: var(--font-display);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-heading);
+}
+
+button, [role="button"] {
+  font-family: var(--font-button);
+}
+
+/* Unified Fantasy Liquid Glass UI Icon accents (game artwork stays untouched) */
+.icon-fantasy-primary {
+  color: var(--icon-primary);
+}
+.icon-fantasy-secondary {
+  color: var(--icon-secondary);
+}
+.icon-fantasy-accent {
+  color: var(--icon-accent);
+}
+.icon-fantasy-muted {
+  color: var(--icon-muted);
 }
 
 /* Signature pastel dreamy pink / violet / sky Liquid Glass backdrop */
@@ -265,6 +325,15 @@ body {
   100% { background-position: 220% 0; }
 }
 
+@keyframes launch-icon-settle {
+  0% { opacity: 0.7; transform: scale(0.92); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+.animate-launch-icon {
+  animation: launch-icon-settle 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @keyframes twinkle {
   0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.9; }
   50% { transform: scale(1.25) rotate(12deg); opacity: 1; }
@@ -453,6 +522,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-launch-icon,
   .animate-glass-float,
   .animate-twinkle,
   .animate-sheen,

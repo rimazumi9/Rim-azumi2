@@ -20,8 +20,6 @@ class RimAzumiNativeBridge(
     private val onGetPermissionsStatus: () -> String,
     private val onOpenAppSettings: () -> Unit,
     private val onSaveImage: (String, String) -> Boolean,
-    private val onHasSeenIntro: () -> Boolean,
-    private val onMarkIntroSeen: () -> Unit,
     private val onOpenExternalUrl: (String) -> Unit,
     private val onShowNotification: (String, String) -> Unit
 ) {
@@ -61,14 +59,6 @@ class RimAzumiNativeBridge(
         if (safeUrl.isEmpty()) return false
         val safeName = fileName?.trim().orEmpty().ifEmpty { "rim_azumi_${System.currentTimeMillis()}.png" }
         return onSaveImage(safeUrl, safeName)
-    }
-
-    @JavascriptInterface
-    fun hasSeenIntro(): Boolean = onHasSeenIntro()
-
-    @JavascriptInterface
-    fun markIntroSeen() {
-        onMarkIntroSeen()
     }
 
     @JavascriptInterface

@@ -6,7 +6,7 @@ import {
   Shield,
   Bell,
   Globe,
-  Play,
+  Type,
   KeyRound,
   ChevronLeft,
   ChevronRight,
@@ -38,8 +38,10 @@ import {
   type RealPermissionState,
 } from '../utils/platform';
 import {
+  FONT_PRESETS,
   SUPPORTED_LANGUAGES,
   type CurrentUser,
+  type FontPreset,
   type FounderStatus,
   type GlassIntensity,
   type Language,
@@ -56,14 +58,15 @@ interface SettingsModalProps {
   lang: Language;
   theme: ThemeMode;
   glassIntensity: GlassIntensity;
+  fontStyle: FontPreset;
   currentUser: CurrentUser | null;
   onClose: () => void;
   onLanguageChange: (lang: Language) => void;
   onThemeChange: (theme: ThemeMode) => void;
   onGlassChange: (intensity: GlassIntensity) => void;
+  onFontStyleChange: (font: FontPreset) => void;
   onUserUpdated: (user: CurrentUser) => void;
   onSignedOut: () => void;
-  onReplayIntro: () => void;
   onOpenAdmin?: () => void;
   onNotify: (msg: string) => void;
 }
@@ -104,14 +107,15 @@ export function SettingsModal({
   lang,
   theme,
   glassIntensity,
+  fontStyle,
   currentUser,
   onClose,
   onLanguageChange,
   onThemeChange,
   onGlassChange,
+  onFontStyleChange,
   onUserUpdated,
   onSignedOut,
-  onReplayIntro,
   onOpenAdmin,
   onNotify,
 }: SettingsModalProps) {
@@ -958,6 +962,59 @@ export function SettingsModal({
               </div>
             </div>
 
+            {/* Fantasy Font Style Row */}
+            <div className="px-4 py-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-3 text-sm font-semibold text-[#2b2042] dark:text-white">
+                  <Type className="h-4.5 w-4.5 icon-fantasy-primary" />
+                  {lang === 'ar' ? 'نمط الخط' : lang === 'ja' ? 'フォントスタイル' : 'Font Style'}
+                </span>
+                <span className="text-xs font-bold text-[#ff2e5f] dark:text-[#ff7a98]">
+                  {(() => {
+                    const active = FONT_PRESETS.find((f) => f.id === fontStyle) || FONT_PRESETS[0];
+                    return lang === 'ar' ? active.labelAr : lang === 'ja' ? active.labelJa : active.labelEn;
+                  })()}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {FONT_PRESETS.map((preset) => {
+                  const selected = fontStyle === preset.id;
+                  const sampleFamily =
+                    preset.id === 'royal'
+                      ? "'Cinzel', 'Amiri', 'Noto Serif JP', serif"
+                      : preset.id === 'mystic'
+                      ? "'Cormorant Garamond', 'El Messiri', 'Noto Serif JP', serif"
+                      : preset.id === 'dreamy'
+                      ? "'Quicksand', 'Cairo', 'M PLUS Rounded 1c', sans-serif"
+                      : "'Plus Jakarta Sans', 'IBM Plex Sans Arabic', 'Noto Sans JP', sans-serif";
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onFontStyleChange(preset.id)}
+                      className={`flex flex-col items-start rounded-2xl px-3 py-2 text-start transition-all active:scale-95 ${
+                        selected
+                          ? 'border border-[#ff2e5f]/50 bg-gradient-to-br from-[#ff2e5f]/15 via-[#c084fc]/15 to-[#7c3aed]/12 shadow-sm'
+                          : 'border border-white/75 bg-white/55 hover:bg-white/85 dark:border-white/10 dark:bg-white/8'
+                      }`}
+                    >
+                      <span
+                        className={`text-[13px] font-bold leading-snug ${
+                          selected ? 'text-[#ff2e5f] dark:text-[#ff92ab]' : 'text-[#2b2042] dark:text-white'
+                        }`}
+                        style={{ fontFamily: sampleFamily }}
+                      >
+                        {lang === 'ar' ? preset.sampleAr : preset.sampleEn}
+                      </span>
+                      <span className="mt-0.5 text-[10.5px] font-semibold text-[#7a6f99] dark:text-violet-200/75">
+                        {lang === 'ar' ? preset.labelAr : lang === 'ja' ? preset.labelJa : preset.labelEn}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Language Row — 12 Global Languages */}
             <div className="px-4 py-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -1119,7 +1176,7 @@ export function SettingsModal({
             )}
           </div>
 
-          {/* Secondary Card: Admin Dashboard, About App & Replay Intro */}
+          {/* Secondary Card: Admin Dashboard & About App */}
           <div className="liquid-glass divide-y divide-white/65 dark:divide-white/8 overflow-hidden rounded-[26px]">
             {currentUser && onOpenAdmin && (
               <button
@@ -1131,29 +1188,15 @@ export function SettingsModal({
                 className="flex w-full min-h-[50px] items-center justify-between gap-3 px-4 text-sm font-semibold text-[#7c3aed] dark:text-violet-200"
               >
                 <span className="inline-flex items-center gap-3">
-                  <ShieldAlert className="h-4.5 w-4.5 text-[#7c3aed] dark:text-violet-300" />
+                  <ShieldAlert className="h-4.5 w-4.5 icon-fantasy-secondary" />
                   {isAr ? 'لوحة الإدارة والإشراف' : 'Admin & Moderation Dashboard'}
                 </span>
                 <ChevronIcon className="h-4 w-4 text-[#8c81aa]" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onReplayIntro();
-              }}
-              className="flex w-full min-h-[50px] items-center justify-between gap-3 px-4 text-sm font-semibold text-[#2b2042] dark:text-white"
-            >
-              <span className="inline-flex items-center gap-3">
-                <Play className="h-4.5 w-4.5 text-[#f04fa6]" />
-                {t.replayIntro}
-              </span>
-              <ChevronIcon className="h-4 w-4 text-[#8c81aa]" />
-            </button>
             <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[#2b2042] dark:text-white">
               <span className="inline-flex items-center gap-3">
-                <Info className="h-4.5 w-4.5 text-[#6c618a] dark:text-violet-300" />
+                <Info className="h-4.5 w-4.5 icon-fantasy-muted" />
                 {t.aboutApp}
               </span>
               <span dir="ltr" className="text-xs font-medium text-[#7a6f99]">RIM AZUMI</span>

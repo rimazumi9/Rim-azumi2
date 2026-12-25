@@ -63,8 +63,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val LOCAL_HOST = "appassets.androidplatform.net"
         const val LOCAL_APP_URL = "https://$LOCAL_HOST/index.html"
-        private const val PREFS_NAME = "rim_azumi_prefs"
-        private const val KEY_INTRO_SEEN = "intro_seen_v1"
         private const val NOTIFICATION_CHANNEL_ID = "rim_azumi_social"
         private val notifIdGen = AtomicInteger(1000)
     }
@@ -163,8 +161,8 @@ class MainActivity : AppCompatActivity() {
         errorMessage = findViewById(R.id.error_message)
         retryButton = findViewById(R.id.retry_button)
 
-        // Fallback safety so the splash screen never stalls on slow devices
-        rootContainer.postDelayed({ isPageReady = true }, 2000L)
+        // Keep launch fast & Pinterest-like so the official icon transitions smoothly into the app
+        rootContainer.postDelayed({ isPageReady = true }, 750L)
 
         applyWindowInsets()
         setupAssetLoader()
@@ -344,7 +342,6 @@ class MainActivity : AppCompatActivity() {
         webView.isVerticalScrollBarEnabled = false
         webView.isHorizontalScrollBarEnabled = false
 
-        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val nativeBridge = RimAzumiNativeBridge(
             context = this,
             onRequestNotificationPermission = { maybeRequestNotifications() },
@@ -353,8 +350,6 @@ class MainActivity : AppCompatActivity() {
             onGetPermissionsStatus = { buildPermissionsStatusJson() },
             onOpenAppSettings = { openAppInfoSettings() },
             onSaveImage = { urlOrDataUrl, fileName -> handleSaveImage(urlOrDataUrl, fileName) },
-            onHasSeenIntro = { prefs.getBoolean(KEY_INTRO_SEEN, false) },
-            onMarkIntroSeen = { prefs.edit().putBoolean(KEY_INTRO_SEEN, true).apply() },
             onOpenExternalUrl = { rawUrl -> openExternalCustomTab(Uri.parse(rawUrl)) },
             onShowNotification = { title, body -> showNativeNotification(title, body) }
         )

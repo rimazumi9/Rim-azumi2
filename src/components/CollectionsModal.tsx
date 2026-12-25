@@ -166,7 +166,7 @@ export const CollectionsModal: React.FC<CollectionsModalProps> = ({
                     <div className="min-w-0">
                       <p className="truncate text-xs font-bold text-[#1c1630] dark:text-white">{c.name}</p>
                       <p className="text-[10px] text-[#73688f] dark:text-[#b2a7d1]">
-                        {c.postsCount + (c.externalLinks?.length || 0)} {isAr ? 'عنصر' : 'items'} · {c.isPrivate ? (isAr ? 'خاصة' : 'Private') : isAr ? 'عامة' : 'Public'}
+                        {c.postsCount} {isAr ? 'عنصر' : 'items'} · {c.isPrivate ? (isAr ? 'خاصة' : 'Private') : isAr ? 'عامة' : 'Public'}
                       </p>
                     </div>
                   </button>

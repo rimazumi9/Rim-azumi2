@@ -601,13 +601,13 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>RIM AZUMI</title>
-    <meta http-equiv="refresh" content="0;url=${androidDeepLink.replace(/"/g, '&quot;')}" />
+    <meta http-equiv="refresh" content="0;url=${escapeCallbackHtml(androidDeepLink)}" />
   </head>
   <body style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;text-align:center;background:linear-gradient(135deg,#efe9ff 0%,#fde8f4 100%);color:#1c1630;">
     <div style="max-width:340px;width:100%;padding:28px 22px;border-radius:28px;background:rgba(255,255,255,0.82);backdrop-filter:blur(20px);box-shadow:0 20px 50px rgba(99,70,180,0.18);">
       <h2 style="margin:0 0 10px;font-size:20px;">${ok ? 'تم تسجيل الدخول بنجاح' : 'تعذّر إكمال تسجيل الدخول'}</h2>
       <p style="margin:0 0 20px;font-size:14px;color:#5c527a;">${ok ? 'جارٍ إعادتك إلى تطبيق RIM AZUMI...' : 'اضغط للعودة إلى التطبيق والمحاولة مجدداً.'}</p>
-      <a href="${androidDeepLink.replace(/"/g, '&quot;')}" style="display:inline-block;padding:12px 26px;border-radius:999px;background:linear-gradient(90deg,#f04fa6,#9461fb);color:#fff;font-weight:700;text-decoration:none;">العودة إلى RIM AZUMI</a>
+      <a href="${escapeCallbackHtml(androidDeepLink)}" style="display:inline-block;padding:12px 26px;border-radius:999px;background:linear-gradient(90deg,#f04fa6,#9461fb);color:#fff;font-weight:700;text-decoration:none;">العودة إلى RIM AZUMI</a>
     </div>
     <script>
       window.location.href = ${JSON.stringify(androidDeepLink)};

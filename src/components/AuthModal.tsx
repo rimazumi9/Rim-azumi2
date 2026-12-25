@@ -103,12 +103,22 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
         setError(data.message || (lang === 'ar' ? 'فشل تسجيل الدخول.' : 'Authentication failed.'));
       }
     };
+    const onOAuthResume = () => {
+      setOauthBusy((current) => {
+        if (current) {
+          setError(isAr ? 'تم إلغاء تسجيل الدخول. يمكنك المحاولة مرة أخرى.' : 'Sign-in was cancelled. You can try again.');
+        }
+        return null;
+      });
+    };
     window.addEventListener('message', onMessage);
+    window.addEventListener('rimazumi-oauth-resume', onOAuthResume);
     return () => {
       window.removeEventListener('message', onMessage);
+      window.removeEventListener('rimazumi-oauth-resume', onOAuthResume);
       stopPolling();
     };
-  }, [open, lang, onAuthenticated, onClose]);
+  }, [open, lang, isAr, onAuthenticated, onClose]);
 
   if (!open) return null;
 
@@ -120,7 +130,6 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
       const nativeAndroid = isAndroidNativeApp();
       const { url } = await api.getOAuthUrl(provider, nativeAndroid ? 'android' : 'web');
       if (nativeAndroid && openExternalUrlNatively(url)) {
-        setOauthBusy(null);
         return;
       }
       const win = window.open(url, 'rim_azumi_oauth', 'width=560,height=680');
@@ -153,7 +162,10 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
       if (e.status === 501) {
         setSetupProvider(provider);
       } else {
-        setError(e.message);
+        setError(
+          e.message ||
+            (isAr ? 'تعذّر بدء تسجيل الدخول. تحقّق من الاتصال وحاول مجدداً.' : 'Could not start sign-in. Check your connection and try again.')
+        );
       }
     }
   };
@@ -302,7 +314,11 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
     }
   };
 
-  const callbackUrl = providers?.callbackUrl || `${window.location.origin}/auth/callback`;
+  const isOfflineStandalone = isStandaloneEmbeddedApp();
+  const callbackUrl = isOfflineStandalone
+    ? ''
+    : providers?.callbackUrl || `${window.location.origin}/auth/callback`;
+  const androidDeepLinkUrl = providers?.androidCallbackUrl || 'rimazumi://oauth-callback';
   const providerLabel = (p: ProviderId) => (p === 'google' ? 'Google' : p === 'facebook' ? 'Facebook' : 'X / Twitter');
   const providerEnvKeys = (p: ProviderId) =>
     p === 'google'
@@ -732,31 +748,67 @@ export function AuthModal({ open, lang, onClose, onAuthenticated }: AuthModalPro
             </div>
           )}
 
-          {setupProvider && (
+          {error && !showEmailForm && (
+            <p className="mt-3 rounded-2xl border border-rose-200/80 bg-white/88 px-3.5 py-2.5 text-center text-xs font-semibold text-rose-700 backdrop-blur-xl">
+              {error}
+            </p>
+          )}
+
+          {setupProvider && !providers?.[setupProvider] && (
             <div className="mt-4 rounded-2xl border border-white/80 bg-white/88 p-4 text-xs text-slate-800 backdrop-blur-xl">
               <div className="flex items-start gap-2">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-pink-600" />
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold">
-                    {t.oauthSetupTitle} {providerLabel(setupProvider)}
-                  </p>
-                  <p className="mt-1 leading-relaxed text-slate-600">{t.oauthSetupBody}</p>
-                  <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-violet-50 px-2.5 py-2 border border-violet-200">
-                    <code dir="ltr" className="truncate text-[11px] flex-1">
-                      {callbackUrl}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() => void copyCallback()}
-                      className="flex shrink-0 items-center gap-1 rounded-lg bg-pink-500/15 px-2 py-1 text-[11px] font-semibold text-pink-700"
-                    >
-                      {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                      {copiedUrl ? t.copied : t.copy}
-                    </button>
-                  </div>
-                  <p dir="ltr" className="mt-2 font-mono text-[11px] text-slate-600">
-                    {providerEnvKeys(setupProvider).join('  ·  ')}
-                  </p>
+                  {isOfflineStandalone ? (
+                    <>
+                      <p className="font-bold">
+                        {isAr
+                          ? `يتطلب تسجيل الدخول عبر ${providerLabel(setupProvider)} ربط التطبيق بالخادم`
+                          : `${providerLabel(setupProvider)} sign-in requires a connected server`}
+                      </p>
+                      <p className="mt-1 leading-relaxed text-slate-600">
+                        {isAr
+                          ? 'هذه النسخة من APK تعمل في الوضع المحلي غير المتصل لأن رابط الخادم غير مضبوط وقت البناء. لا تُوضع مفاتيح OAuth السرية داخل التطبيق أبداً؛ اضبط متغير RIM_AZUMI_API_BASE_URL في GitHub وأعد البناء، أو استخدم البريد الإلكتروني حالياً.'
+                          : 'This APK was built in standalone offline mode because the HTTPS backend URL was not set at build time. OAuth secrets are never stored in the APK; set RIM_AZUMI_API_BASE_URL in GitHub and rebuild, or use email sign-in for now.'}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="font-bold">
+                        {t.oauthSetupTitle} {providerLabel(setupProvider)}
+                      </p>
+                      <p className="mt-1 leading-relaxed text-slate-600">{t.oauthSetupBody}</p>
+                      {callbackUrl && (
+                        <div className="mt-2 flex items-center gap-1.5 rounded-xl bg-violet-50 px-2.5 py-2 border border-violet-200">
+                          <code dir="ltr" className="truncate text-[11px] flex-1">
+                            {callbackUrl}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => void copyCallback()}
+                            className="flex shrink-0 items-center gap-1 rounded-lg bg-pink-500/15 px-2 py-1 text-[11px] font-semibold text-pink-700"
+                          >
+                            {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                            {copiedUrl ? t.copied : t.copy}
+                          </button>
+                        </div>
+                      )}
+                      <p dir="ltr" className="mt-2 font-mono text-[11px] text-slate-600">
+                        {providerEnvKeys(setupProvider).join('  ·  ')}
+                      </p>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                        {isAr ? (
+                          <>
+                            ملاحظة: الرابط الداخلي <code dir="ltr" className="font-mono text-violet-700">{androidDeepLinkUrl}</code> يُستخدم تلقائياً للعودة لتطبيق Android ولا يُسجَّل كرابط ويب في Google Cloud.
+                          </>
+                        ) : (
+                          <>
+                            Note: <code dir="ltr" className="font-mono text-violet-700">{androidDeepLinkUrl}</code> is only the internal Android return link handled automatically by the server, not the Google Cloud Web Redirect URI.
+                          </>
+                        )}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

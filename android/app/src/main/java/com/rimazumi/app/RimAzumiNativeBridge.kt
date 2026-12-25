@@ -21,7 +21,10 @@ class RimAzumiNativeBridge(
     private val onOpenAppSettings: () -> Unit,
     private val onSaveImage: (String, String) -> Boolean,
     private val onOpenExternalUrl: (String) -> Unit,
-    private val onShowNotification: (String, String) -> Unit
+    private val onShowNotification: (String, String) -> Unit,
+    private val onSaveSessionToken: (String) -> Unit,
+    private val onGetSessionToken: () -> String,
+    private val onClearSessionToken: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -98,6 +101,21 @@ class RimAzumiNativeBridge(
         val safeBody = body?.trim().orEmpty()
         if (safeBody.isEmpty()) return
         mainHandler.post { onShowNotification(safeTitle, safeBody) }
+    }
+
+    @JavascriptInterface
+    fun saveSessionToken(token: String?) {
+        val safeToken = token?.trim().orEmpty()
+        if (safeToken.isEmpty() || safeToken.length > 512) return
+        onSaveSessionToken(safeToken)
+    }
+
+    @JavascriptInterface
+    fun getSessionToken(): String = onGetSessionToken()
+
+    @JavascriptInterface
+    fun clearSessionToken() {
+        onClearSessionToken()
     }
 
     @JavascriptInterface

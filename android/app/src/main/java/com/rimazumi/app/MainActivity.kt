@@ -20,6 +20,8 @@ import android.os.Environment
 import android.os.Message
 import android.provider.MediaStore
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
@@ -56,7 +58,12 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyStore
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : AppCompatActivity() {
 
@@ -64,6 +71,12 @@ class MainActivity : AppCompatActivity() {
         const val LOCAL_HOST = "appassets.androidplatform.net"
         const val LOCAL_APP_URL = "https://$LOCAL_HOST/index.html"
         private const val NOTIFICATION_CHANNEL_ID = "rim_azumi_social"
+        private const val SESSION_PREFS_NAME = "oauth_tokens"
+        private const val SESSION_KEY_ALIAS = "rim_azumi_session_aes_key"
+        private const val SESSION_PREF_CIPHERTEXT = "session_token_ct"
+        private const val SESSION_PREF_IV = "session_token_iv"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
         private val notifIdGen = AtomicInteger(1000)
     }
 
@@ -82,6 +95,9 @@ class MainActivity : AppCompatActivity() {
     private var pendingSaveRequest: Pair<String, String>? = null
     private var lastLoadedUrl: String = LOCAL_APP_URL
     private var isPageReady = false
+    private var pendingOAuthCallbackUri: Uri? = null
+    private var waitingForOAuthReturn = false
+    private var oauthResumeCheckToken = 0
     private var oauthPopupDialog: Dialog? = null
     private var oauthPopupWebView: WebView? = null
 
@@ -195,9 +211,15 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val data = intent.data
-        if (data != null && data.scheme == BuildConfig.APP_SCHEME && data.host == "oauth-callback" && isPageReady) {
+        if (data != null && data.scheme == BuildConfig.APP_SCHEME && data.host == "oauth-callback") {
+            waitingForOAuthReturn = false
+            oauthResumeCheckToken++
             hideError()
-            dispatchOAuthEventToWebView(data)
+            if (isPageReady) {
+                dispatchOAuthEventToWebView(data)
+            } else {
+                pendingOAuthCallbackUri = data
+            }
             return
         }
         val deepLinkUrl = resolveIntentUrl(intent) ?: return
@@ -351,7 +373,10 @@ class MainActivity : AppCompatActivity() {
             onOpenAppSettings = { openAppInfoSettings() },
             onSaveImage = { urlOrDataUrl, fileName -> handleSaveImage(urlOrDataUrl, fileName) },
             onOpenExternalUrl = { rawUrl -> openExternalCustomTab(Uri.parse(rawUrl)) },
-            onShowNotification = { title, body -> showNativeNotification(title, body) }
+            onShowNotification = { title, body -> showNativeNotification(title, body) },
+            onSaveSessionToken = { token -> saveEncryptedSessionToken(token) },
+            onGetSessionToken = { readEncryptedSessionToken() },
+            onClearSessionToken = { clearEncryptedSessionToken() }
         )
         webView.addJavascriptInterface(nativeBridge, "RimAzumiNative")
 
@@ -373,7 +398,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 progressBar.visibility = View.VISIBLE
-                if (!url.isNullOrBlank() && url.startsWith("https://")) {
+                if (!url.isNullOrBlank() && url.startsWith("https://") && !containsTransientOAuthParams(url)) {
                     lastLoadedUrl = url
                 }
             }
@@ -384,6 +409,13 @@ class MainActivity : AppCompatActivity() {
                 isPageReady = true
                 hideError()
                 CookieManager.getInstance().flush()
+                val queued = pendingOAuthCallbackUri
+                if (queued != null) {
+                    pendingOAuthCallbackUri = null
+                    waitingForOAuthReturn = false
+                    oauthResumeCheckToken++
+                    view?.post { dispatchOAuthEventToWebView(queued) }
+                }
             }
 
             override fun onReceivedHttpError(
@@ -596,8 +628,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (scheme == BuildConfig.APP_SCHEME) {
-            if (uri.host == "oauth-callback" && isPageReady) {
-                dispatchOAuthEventToWebView(uri)
+            if (uri.host == "oauth-callback") {
+                waitingForOAuthReturn = false
+                oauthResumeCheckToken++
+                if (isPageReady) {
+                    dispatchOAuthEventToWebView(uri)
+                } else {
+                    pendingOAuthCallbackUri = uri
+                }
                 return true
             }
             resolveIntentUrl(Intent(Intent.ACTION_VIEW, uri))?.let { target ->
@@ -614,7 +652,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isOAuthExternalUri(uri: Uri): Boolean {
+        val host = uri.host?.lowercase().orEmpty()
+        if (
+            host == "accounts.google.com" ||
+            host == "www.facebook.com" ||
+            host == "m.facebook.com" ||
+            host == "twitter.com" ||
+            host == "x.com"
+        ) {
+            return true
+        }
+        val path = uri.path?.lowercase().orEmpty()
+        return path.contains("/oauth/") || path.contains("/auth/callback")
+    }
+
     private fun openExternalCustomTab(uri: Uri) {
+        if (isOAuthExternalUri(uri)) {
+            waitingForOAuthReturn = true
+        }
         try {
             val customTabs = CustomTabsIntent.Builder()
                 .setShowTitle(true)
@@ -624,6 +680,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
             } catch (_: ActivityNotFoundException) {
+                waitingForOAuthReturn = false
                 // No external browser available
             }
         }
@@ -893,10 +950,87 @@ class MainActivity : AppCompatActivity() {
         webView.saveState(outState)
     }
 
+    private fun containsTransientOAuthParams(url: String): Boolean {
+        return url.contains("oauth_code=") || url.contains("oauth_error=") || url.contains("oauth_provider=")
+    }
+
+    private fun getOrCreateSessionSecretKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = keyStore.getKey(SESSION_KEY_ALIAS, null)
+        if (existing is SecretKey) return existing
+        val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            SESSION_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .setKeySize(256)
+            .build()
+        keyGenerator.init(spec)
+        return keyGenerator.generateKey()
+    }
+
+    private fun saveEncryptedSessionToken(token: String) {
+        try {
+            val secretKey = getOrCreateSessionSecretKey()
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+            val iv = cipher.iv
+            val ciphertext = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+            getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(SESSION_PREF_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                .putString(SESSION_PREF_CIPHERTEXT, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .apply()
+        } catch (_: Exception) {
+            // Do not crash if device keystore is temporarily unavailable
+        }
+    }
+
+    private fun readEncryptedSessionToken(): String {
+        val prefs = getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
+        val ivB64 = prefs.getString(SESSION_PREF_IV, null) ?: return ""
+        val ctB64 = prefs.getString(SESSION_PREF_CIPHERTEXT, null) ?: return ""
+        return try {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val secretKey = keyStore.getKey(SESSION_KEY_ALIAS, null) as? SecretKey ?: return ""
+            val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+            val ciphertext = Base64.decode(ctB64, Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        } catch (_: Exception) {
+            clearEncryptedSessionToken()
+            ""
+        }
+    }
+
+    private fun clearEncryptedSessionToken() {
+        getSharedPreferences(SESSION_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(SESSION_PREF_IV)
+            .remove(SESSION_PREF_CIPHERTEXT)
+            .apply()
+    }
+
     override fun onResume() {
         super.onResume()
         if (isPageReady) {
             dispatchPermissionsStatusToWebView()
+        }
+        if (waitingForOAuthReturn && isPageReady) {
+            val token = ++oauthResumeCheckToken
+            rootContainer.postDelayed({
+                if (waitingForOAuthReturn && token == oauthResumeCheckToken && !isFinishing && !isDestroyed) {
+                    waitingForOAuthReturn = false
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('rimazumi-oauth-resume'));",
+                        null
+                    )
+                }
+            }, 800L)
         }
     }
 

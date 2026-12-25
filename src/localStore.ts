@@ -510,11 +510,13 @@ export const localApi = {
     google: false,
     facebook: false,
     x: false,
-    callbackUrl: 'rimazumi://oauth-callback',
+    callbackUrl: '',
   }),
 
   getOAuthUrl: async (): Promise<{ url: string }> => {
-    const err = new Error('OAuth requires a configured production server URL. Use email sign up inside offline APK mode.') as Error & { status?: number };
+    const err = new Error(
+      'This APK build is running in standalone offline mode without a connected HTTPS server (RIM_AZUMI_API_BASE_URL). Sign in with email or rebuild the APK connected to your server.'
+    ) as Error & { status?: number };
     err.status = 501;
     throw err;
   },

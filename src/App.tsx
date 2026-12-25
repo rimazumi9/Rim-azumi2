@@ -267,14 +267,34 @@ export default function App() {
     }
   }, []);
 
+  const formatOAuthError = useCallback((code: string) => {
+    const isAr = lang === 'ar';
+    switch (code.trim().toLowerCase()) {
+      case 'access_denied':
+        return isAr ? 'تم إلغاء تسجيل الدخول.' : 'Sign-in was cancelled.';
+      case 'session_expired':
+        return isAr ? 'انتهت مهلة جلسة تسجيل الدخول. يرجى المحاولة مرة أخرى.' : 'Sign-in session expired. Please try again.';
+      case 'provider_not_configured':
+        return isAr ? 'مزوّد تسجيل الدخول غير مُعدّ على الخادم بعد.' : 'This sign-in provider is not configured on the server yet.';
+      case 'token_exchange_failed':
+        return isAr ? 'تعذّر التحقق من رمز المصادقة مع المزوّد. حاول مرة أخرى.' : 'Could not exchange the sign-in token with the provider. Please try again.';
+      case 'profile_failed':
+        return isAr ? 'تعذّر جلب بيانات حسابك من المزوّد.' : 'Could not retrieve your account profile from the provider.';
+      case 'account_suspended':
+        return isAr ? 'تم تعليق هذا الحساب.' : 'This account has been suspended.';
+      case 'missing_code_or_state':
+        return isAr ? 'بيانات العودة من تسجيل الدخول غير مكتملة. حاول مرة أخرى.' : 'Incomplete sign-in callback data. Please try again.';
+      case 'unexpected_error':
+        return isAr ? 'حدث خطأ غير متوقع أثناء تسجيل الدخول.' : 'An unexpected error occurred during sign-in.';
+      default:
+        return isAr ? `تعذّر إتمام تسجيل الدخول: ${code}` : `Sign-in failed: ${code}`;
+    }
+  }, [lang]);
+
   const handleOAuthHandoff = useCallback(
     async (code: string, errorMsg: string) => {
       if (errorMsg) {
-        notify(
-          lang === 'ar'
-            ? `تعذّر إتمام تسجيل الدخول: ${errorMsg}`
-            : `Sign-in failed: ${errorMsg}`
-        );
+        notify(formatOAuthError(errorMsg));
         return;
       }
       if (!code) return;
@@ -296,7 +316,7 @@ export default function App() {
         notify((err as Error).message || (lang === 'ar' ? 'رمز تسجيل الدخول غير صالح أو منتهي.' : 'OAuth code invalid or expired.'));
       }
     },
-    [lang, notify, loadPosts, loadNotifications, loadSuggestedUsers]
+    [lang, notify, formatOAuthError, loadPosts, loadNotifications, loadSuggestedUsers]
   );
 
   useEffect(() => {

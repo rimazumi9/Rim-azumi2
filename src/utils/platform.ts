@@ -49,6 +49,9 @@ declare global {
       openAppSettings?: () => void;
       showNotification?: (title: string, body: string) => void;
       openExternalUrl?: (url: string) => void;
+      saveSessionToken?: (token: string) => void;
+      getSessionToken?: () => string;
+      clearSessionToken?: () => void;
       getAppVersion?: () => string;
       getAndroidApiLevel?: () => number;
     };
@@ -57,6 +60,34 @@ declare global {
 
 export function isAndroidNativeApp(): boolean {
   return typeof window !== 'undefined' && typeof window.RimAzumiNative?.getAndroidApiLevel === 'function';
+}
+
+export function saveNativeSessionToken(token: string): void {
+  if (!isAndroidNativeApp()) return;
+  try {
+    window.RimAzumiNative?.saveSessionToken?.(token);
+  } catch {
+    // ignore native bridge error
+  }
+}
+
+export function getNativeSessionToken(): string | null {
+  if (!isAndroidNativeApp()) return null;
+  try {
+    const token = window.RimAzumiNative?.getSessionToken?.() || '';
+    return token.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearNativeSessionToken(): void {
+  if (!isAndroidNativeApp()) return;
+  try {
+    window.RimAzumiNative?.clearSessionToken?.();
+  } catch {
+    // ignore native bridge error
+  }
 }
 
 export function openExternalUrlNatively(url: string): boolean {

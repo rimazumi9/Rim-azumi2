@@ -531,13 +531,16 @@ function findOrCreateOAuthUser(profile: {
   let user = db.users.find(
     (u) =>
       (u.provider === profile.provider && u.providerSubject === profile.subject) ||
-      (normalizedEmail && u.email.toLowerCase() === normalizedEmail)
+      (profile.emailVerified && normalizedEmail && u.email.toLowerCase() === normalizedEmail)
   );
   if (user) {
     if (profile.avatarUrl && !user.avatarUrl) user.avatarUrl = profile.avatarUrl;
     if (profile.emailVerified && !user.emailVerified) {
       user.emailVerified = true;
       user.emailVerifiedAt = new Date().toISOString();
+    }
+    if (!user.providerSubject && user.provider === profile.provider) {
+      user.providerSubject = profile.subject;
     }
     saveDb(db);
     return user;
@@ -571,6 +574,7 @@ function findOrCreateOAuthUser(profile: {
       language: 'ar',
       theme: 'system',
       glassIntensity: 'standard',
+      fontStyle: 'default',
       notifications: { likes: true, comments: true, follows: true, messages: true, mentions: true, replies: true },
       privacy: { privateSaves: false, showActivity: true, allowMessages: 'everyone' },
     },
@@ -666,6 +670,9 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
 
   if (oauthError) {
     const cleanErr = oauthError.slice(0, 80);
+    if (pending) {
+      logOAuthFailure(pending.provider, 'authorize_callback', 400, { error: cleanErr });
+    }
     sendResponse(
       false,
       cleanErr,
@@ -689,7 +696,7 @@ export async function handleOAuthCallback(req: Request, res: Response): Promise<
       false,
       'OAuth session expired. Please try again.',
       400,
-      'rimazumi://oauth-callback?error=session_expired'
+      isAndroid ? 'rimazumi://oauth-callback?error=session_expired' : undefined
     );
     return;
   }

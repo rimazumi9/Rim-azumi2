@@ -153,8 +153,10 @@ function buildConversationDto(conv: StoredConversation, viewerId: string) {
 }
 
 export function registerSocialRoutes(app: Express) {
+  const oauthExchangeLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 30, keyPrefix: 'oauth_ex' });
+
   // --- Android OAuth One-Time Handoff Exchange ---
-  app.post('/api/auth/oauth/exchange', (req: Request, res: Response) => {
+  app.post('/api/auth/oauth/exchange', oauthExchangeLimiter, (req: Request, res: Response) => {
     const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
     const consumed = consumeAndroidHandoffCode(code);
     if (!consumed) {

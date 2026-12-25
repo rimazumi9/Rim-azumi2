@@ -26,6 +26,7 @@ import {
   deleteSession,
   setSessionCookie,
   clearSessionCookie,
+  getAppUrl,
   buildOAuthAuthUrl,
   getOAuthProvidersStatus,
   handleOAuthCallback,
@@ -58,6 +59,32 @@ import { registerSocialRoutes } from './server/socialRoutes';
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '30mb' }));
+
+// Strict CORS allowlist so the embedded Android APK (appassets.androidplatform.net) can call the HTTPS API
+const ANDROID_EMBEDDED_ORIGIN = 'https://appassets.androidplatform.net';
+app.use('/api', (req: Request, res: Response, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    let allowedOrigin = '';
+    try {
+      allowedOrigin = new URL(getAppUrl(req)).origin;
+    } catch {
+      allowedOrigin = '';
+    }
+    if (origin === ANDROID_EMBEDDED_ORIGIN || (allowedOrigin && origin === allowedOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      res.setHeader('Vary', 'Origin');
+    }
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
 
 // Initialize DB immediately
 getDb();

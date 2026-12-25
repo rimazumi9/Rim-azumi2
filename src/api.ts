@@ -1,4 +1,10 @@
 import { localApi } from './localStore';
+import {
+  clearNativeSessionToken,
+  getNativeSessionToken,
+  isAndroidNativeApp,
+  saveNativeSessionToken,
+} from './utils/platform';
 import type {
   ActivityLogItem,
   AdminStats,
@@ -27,7 +33,7 @@ import type {
   VerificationStatus,
 } from './types';
 
-let memoryToken: string | null = null;
+let memoryToken: string | null = isAndroidNativeApp() ? getNativeSessionToken() : null;
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export function isStandaloneEmbeddedApp(): boolean {
@@ -41,9 +47,19 @@ export function isStandaloneEmbeddedApp(): boolean {
 
 export function setSessionToken(token: string | null) {
   memoryToken = token;
+  if (isAndroidNativeApp()) {
+    if (token) {
+      saveNativeSessionToken(token);
+    } else {
+      clearNativeSessionToken();
+    }
+  }
 }
 
 export function getSessionToken(): string | null {
+  if (!memoryToken && isAndroidNativeApp()) {
+    memoryToken = getNativeSessionToken();
+  }
   return memoryToken;
 }
 
@@ -55,8 +71,9 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   if (options.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  if (memoryToken) {
-    headers.Authorization = `Bearer ${memoryToken}`;
+  const activeToken = getSessionToken();
+  if (activeToken) {
+    headers.Authorization = `Bearer ${activeToken}`;
   }
   const url = path.startsWith('http://') || path.startsWith('https://') ? path : `${API_BASE_URL}${path}`;
   const res = await fetch(url, {
@@ -106,7 +123,18 @@ export const api = {
     setSessionToken(res.token);
     return res;
   },
-  me: () => (isStandaloneEmbeddedApp() ? localApi.me() : apiFetch<{ user: CurrentUser | null }>('/api/auth/me')),
+  me: async () => {
+    if (isStandaloneEmbeddedApp()) return localApi.me();
+    try {
+      return await apiFetch<{ user: CurrentUser | null }>('/api/auth/me');
+    } catch (err) {
+      const e = err as Error & { status?: number };
+      if (e.status === 401) {
+        setSessionToken(null);
+      }
+      throw err;
+    }
+  },
   register: async (body: { email: string; password: string; displayName: string; username?: string }) => {
     if (isStandaloneEmbeddedApp()) {
       const res = await localApi.register(body);
